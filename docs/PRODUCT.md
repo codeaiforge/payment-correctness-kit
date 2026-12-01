@@ -140,7 +140,7 @@ Each milestone ends with its version's tag, created by the maintainer once the m
 ## 12. Open questions
 
 - ~~Does `java-payment-service` already have Testcontainers tests that can serve as the M1 skeleton?~~ Resolved in [ADR-0001](adr/0001-reference-operation-is-payment-creation.md): it has in-process Testcontainers tests, which the kit cannot reuse; the adapter runs the service's image instead.
-- How does each target expose a commit event (log line, database trigger, outbox row)? Reference target resolved in [ADR-0002](adr/0002-reference-commit-signal-reads-the-committed-row.md): the committed `payment` row, read on the oracle's connection. Apache Fineract®: decide in M2.
+- How does each target expose a commit event (log line, database trigger, outbox row)? Reference target resolved in [ADR-0002](adr/0002-reference-commit-signal-reads-the-committed-row.md): the committed `payment` row, read on the oracle's connection. Apache Fineract® resolved in [ADR-0015](adr/0015-fineract-claim-and-commit-signals.md): the ledger row for the commit, and the command row at `UNDER_PROCESSING` for the claim F1-S6 needs.
 - ~~Which HTTP client drives Apache Fineract®?~~ Resolved in the study (`PROTOCOL.md` §3, its issue #1): the kit's own JDK client, one request per attempt, so every status, timeout or failed connection is recorded as the server produced it.
 - Should F1-S5 run by default? It needs control of the target's purge job or clock.
 - Trademark search for "Payment Correctness Kit" in classes 9 and 42 before using the name in paid material.
