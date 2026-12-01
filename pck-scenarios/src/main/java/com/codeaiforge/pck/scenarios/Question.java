@@ -8,6 +8,8 @@ import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.Scenario;
 import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.core.scenario.Verdict;
+import com.codeaiforge.pck.core.target.TargetAdapter;
+import com.codeaiforge.pck.core.target.TargetHandle;
 import com.codeaiforge.pck.faults.FaultInjector;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +20,7 @@ import java.util.function.Function;
  * Its verdict comes from the trials' ledger results alone (invariant 1).
  */
 public sealed interface Question extends Scenario
-        permits SameKeyConcurrent, LostResponseSameKey, SameKeyDifferentPayload {
+        permits SameKeyConcurrent, LostResponseSameKey, SameKeyDifferentPayload, KillAfterClaim {
 
     /**
      * @param trials every trial of the run; at least one
@@ -31,6 +33,14 @@ public sealed interface Question extends Scenario
     }
 
     /**
+     * @return why the scenario cannot run on this target, if it cannot: checked once the target has started, before the
+     *     controls, so a run never stops half-way for want of a capability
+     */
+    default Optional<String> unsupportedOn(TargetAdapter adapter, TargetHandle target) {
+        return Optional.empty();
+    }
+
+    /**
      * @param id a scenario id
      * @return how to build the scenario from the injector in front of the target, if it is implemented
      */
@@ -39,6 +49,7 @@ public sealed interface Question extends Scenario
             case "F1-S1" -> Optional.of(faults -> new SameKeyConcurrent(SameKeyConcurrent.ATTEMPTS));
             case "F1-S2" -> Optional.of(LostResponseSameKey::new);
             case "F1-S4" -> Optional.of(faults -> new SameKeyDifferentPayload());
+            case "F1-S6" -> Optional.of(faults -> new KillAfterClaim());
             default -> Optional.empty();
         };
     }

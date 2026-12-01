@@ -50,6 +50,14 @@ public record Rule(
                     "executed at most once with a definitive answer",
                     NO_NOTE),
             new Rule(
+                    KillAfterClaim.ID,
+                    t -> t.duplicate()
+                            || t.missed()
+                            || t.timeToDefinitiveAnswer().isEmpty(),
+                    false,
+                    "executed at most once, none missed, with a definitive answer",
+                    NO_NOTE),
+            new Rule(
                     SameKeyDifferentPayload.ID,
                     TrialResult::duplicate,
                     false,

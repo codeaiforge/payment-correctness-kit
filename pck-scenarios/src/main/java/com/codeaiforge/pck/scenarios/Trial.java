@@ -16,6 +16,7 @@ import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
+import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.faults.Fault;
 import com.codeaiforge.pck.faults.FaultInjector;
@@ -152,6 +153,33 @@ final class Trial {
         } finally {
             faults.disarm();
         }
+    }
+
+    /**
+     * Sends the first attempt inside the target's crash window: once the target claims it, the claiming process is
+     * killed and restarted before the outcome (ADR-0018). The attempt runs on its own thread, since it waits on the
+     * held target while this one watches for the claim.
+     *
+     * @return whether the claim was observed within {@link #COMMIT_TIMEOUT}; if not, nothing was killed
+     */
+    boolean sendWithCrash(CrashPoint crash) {
+        boolean claimed;
+        Future<Attempt> attempt;
+        try (ExecutorService thread = Executors.newVirtualThreadPerTaskExecutor()) {
+            int number = attemptsOfCurrent() + 1;
+            try (CrashPoint.Hold hold = crash.hold(current.operation())) {
+                attempt = thread.submit(() -> permit(number, CLIENT_TIMEOUT));
+                claimed = hold.awaitClaim(COMMIT_TIMEOUT);
+                if (claimed) {
+                    hold.killClaimant();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted while waiting for the claim", e);
+            }
+        }
+        attempts.add(sent(attempt));
+        return claimed;
     }
 
     /**

@@ -156,6 +156,12 @@ public final class PckCommand implements Runnable {
             TrialLoop loop = new TrialLoop(clock);
             TrialLoop.Target target = new TrialLoop.Target(adapter, handle, proxy.uri());
             FaultInjector faults = new ToxiproxyFaultInjector(proxy, adapter.commitSignal(handle));
+            Optional<Question> scenario = question.map(q -> q.apply(faults));
+            Optional<String> unsupported = scenario.flatMap(q -> q.unsupportedOn(adapter, handle));
+            if (unsupported.isPresent()) {
+                spec.commandLine().getErr().println(unsupported.get());
+                return USAGE;
+            }
             String run = ResultWriter.runLabel(clock);
             ControlGate.Outcome outcome = ControlGate.run(loop, target, faults, cell, n, results, run);
             PrintWriter out = spec.commandLine().getOut();
@@ -164,8 +170,8 @@ public final class PckCommand implements Runnable {
             }
             Optional<Verdict.Void> voided = outcome.voided();
             int exit = voided.isPresent() ? CONTROLS_FAILED : OK;
-            if (voided.isEmpty() && question.isPresent()) {
-                Question q = question.get().apply(faults);
+            if (voided.isEmpty() && scenario.isPresent()) {
+                Question q = scenario.get();
                 List<TrialResult> trials;
                 try (ResultWriter writer = ResultWriter.create(results, q.id(), cell, run)) {
                     trials = loop.run(q, cell, n, target, writer);

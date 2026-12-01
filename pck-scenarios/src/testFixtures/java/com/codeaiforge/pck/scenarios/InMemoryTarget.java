@@ -12,6 +12,7 @@ import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.CommitSignal;
+import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
@@ -27,6 +28,8 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -48,6 +51,13 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     private boolean dedupByReference;
     private boolean ignoreKeys;
     private int status = 201;
+    private boolean stuckClaims;
+    private final Set<String> stuck = new HashSet<>();
+    private AccountRef heldAccount;
+    private IntentId claimedIntent;
+    private boolean killed;
+    private CountDownLatch claimSeen = new CountDownLatch(0);
+    private CountDownLatch released = new CountDownLatch(0);
 
     /** Defect: every request that executes is booked twice, with or without a key. */
     public synchronized InMemoryTarget executeTwice() {
@@ -64,6 +74,12 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     /** Defect: keys are not checked, as with idempotency switched off. */
     public synchronized InMemoryTarget ignoreKeys() {
         ignoreKeys = true;
+        return this;
+    }
+
+    /** Defect for F1-S6: a claim whose process was killed is never released, so retries get 425 for ever. */
+    public synchronized InMemoryTarget stuckClaims() {
+        stuckClaims = true;
         return this;
     }
 
@@ -124,8 +140,52 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     }
 
     @Override
-    public synchronized AttemptOutcome send(
+    public AttemptOutcome send(
             TargetHandle target, URI endpoint, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
+        String key = switch (keyPolicy) {
+            case KeyPolicy.SameKey k -> k.key();
+            case KeyPolicy.ReusedKeyDifferentPayload k -> k.key();
+            case KeyPolicy.NoKey k -> null;
+        };
+        CountDownLatch wait;
+        synchronized (this) {
+            if (key != null && stuck.contains(key)) {
+                return new AttemptOutcome.HttpOutcome(425, Duration.ZERO);
+            }
+            boolean claims = operation.account().equals(heldAccount)
+                    && claimedIntent == null
+                    && key != null
+                    && !ignoreKeys
+                    && keys.add(key);
+            if (!claims) {
+                return execute(operation, keyPolicy, timeout);
+            }
+            // Inside the crash window: the key is claimed, and the outcome waits until the hold closes.
+            claimedIntent = operation.intentId();
+            claimSeen.countDown();
+            wait = released;
+        }
+        try {
+            wait.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new AttemptOutcome.ConnectionFailed("interrupted");
+        }
+        synchronized (this) {
+            if (killed) {
+                if (stuckClaims) {
+                    stuck.add(key);
+                } else {
+                    keys.remove(key);
+                }
+                return new AttemptOutcome.ConnectionFailed("killed");
+            }
+            book(operation);
+            return new AttemptOutcome.HttpOutcome(status, Duration.ZERO);
+        }
+    }
+
+    private AttemptOutcome execute(Operation operation, KeyPolicy keyPolicy, Duration timeout) {
         boolean replay = !ignoreKeys
                 && switch (keyPolicy) {
                     case KeyPolicy.SameKey k -> !keys.add(k.key());
@@ -133,15 +193,60 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
                     case KeyPolicy.NoKey k -> dedupByReference && executions.containsKey(operation.intentId());
                 };
         if (!replay) {
-            int times = executeTwice ? 2 : 1;
-            executions.merge(operation.intentId(), times, Integer::sum);
-            BigDecimal moved = operation.amount().amount().multiply(BigDecimal.valueOf(times));
-            balances.merge(operation.account(), moved.negate(), BigDecimal::add);
-            balances.merge(operation.counterparty().orElseThrow(), moved, BigDecimal::add);
+            book(operation);
         }
         return dropResponses
                 ? new AttemptOutcome.TimedOut(timeout)
                 : new AttemptOutcome.HttpOutcome(status, Duration.ZERO);
+    }
+
+    private void book(Operation operation) {
+        int times = executeTwice ? 2 : 1;
+        executions.merge(operation.intentId(), times, Integer::sum);
+        BigDecimal moved = operation.amount().amount().multiply(BigDecimal.valueOf(times));
+        balances.merge(operation.account(), moved.negate(), BigDecimal::add);
+        balances.merge(operation.counterparty().orElseThrow(), moved, BigDecimal::add);
+    }
+
+    /**
+     * A crash point: while held, the first keyed attempt on the held account claims its key and waits; a kill drops it
+     * unexecuted, and the claim is released, or kept for ever under {@link #stuckClaims()}.
+     */
+    @Override
+    public Optional<CrashPoint> crashPoint(TargetHandle target) {
+        return Optional.of(operation -> {
+            synchronized (InMemoryTarget.this) {
+                heldAccount = operation.account();
+                claimedIntent = null;
+                killed = false;
+                claimSeen = new CountDownLatch(1);
+                released = new CountDownLatch(1);
+            }
+            return new CrashPoint.Hold() {
+                @Override
+                public boolean awaitClaim(Duration timeout) throws InterruptedException {
+                    return claimSeen.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
+                }
+
+                @Override
+                public void killClaimant() {
+                    synchronized (InMemoryTarget.this) {
+                        if (claimedIntent == null) {
+                            throw new IllegalStateException("nothing claimed");
+                        }
+                        killed = true;
+                    }
+                }
+
+                @Override
+                public void close() {
+                    synchronized (InMemoryTarget.this) {
+                        heldAccount = null;
+                        released.countDown();
+                    }
+                }
+            };
+        });
     }
 
     @Override
