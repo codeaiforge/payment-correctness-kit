@@ -1,0 +1,135 @@
+# Payment Correctness Kit — Product Specification
+
+| | |
+| --- | --- |
+| **Repository** | `codeaiforge/payment-correctness-kit` |
+| **Maven coordinates** | `com.codeaiforge:payment-correctness-kit` (modules `com.codeaiforge:pck-*`) |
+| **CLI** | `pck` |
+| **Owner** | Dimitris Sofianos, CodeAIForge |
+| **Licence** | Apache License 2.0 (decided) |
+| **Status** | v0.1 specification — built alongside the Apache Fineract® study, its first user |
+| **Related** | `codeaiforge/idempotency-study-fineract` (`PROTOCOL.md`), CodeAIForge Payment-Services Scorecard, Readiness Assessment |
+
+---
+
+## 1. Problem
+
+Payment APIs are retried when calls time out. Teams believe their retries are safe because they send idempotency keys, but almost nobody tests what happens when a response is lost after commit, when replicas race on the same key, or when the process dies mid-transaction. Unit tests and happy-path integration tests never reach these states. The first real test is usually a production incident followed by manual reconciliation.
+
+## 2. Product
+
+A test kit that runs a catalogue of failure scenarios against any payment system and reports, with numbers, whether money was moved exactly once. The verdict comes from the system's ledger, compared with the client's intent log, never from API responses.
+
+**Positioning line:** *Prove your payments stay correct when things fail.*
+
+**What sets it apart:** general chaos-engineering tools (Chaos Mesh, Gremlin) break infrastructure but cannot tell whether money was doubled or lost. Distributed-database testers (Jepsen) target databases, not payment APIs. This kit is payment-specific and ledger-aware.
+
+## 3. Users
+
+| User | Job to be done |
+| --- | --- |
+| CodeAIForge consultant (first user) | Run the catalogue on a client system during a Readiness Assessment and produce evidence-backed findings |
+| Engineering team at a fintech, PSP or bank | Keep the scenarios in CI as a regression gate |
+| Open-source maintainers (Apache Fineract® first) | Use the scenarios as end-to-end tests for their idempotency layer |
+
+## 4. Scenario families
+
+| Family | Question | Version |
+| --- | --- | --- |
+| **F1 Retries and idempotency** | Does a retried operation execute exactly once? | v1.0 |
+| F2 Concurrent balance updates | Can parallel debits overdraw or lose an update? | v1.1 |
+| F3 Events and outbox | Is every committed operation published exactly once, none lost? | v1.2 |
+| F4 Unknown outcomes downstream | When a PSP or scheme times out, does the system reach a definite, reconcilable state? | v1.3 |
+
+**F1 catalogue (v1.0):**
+
+| ID | Scenario | Role |
+| --- | --- | --- |
+| C0 | No fault, same key, single attempt | Negative control |
+| F1-S1 | Same key, N concurrent attempts | |
+| F1-S2 | Same key, response lost after commit, retry | |
+| F1-S3 | No key, response lost after commit, retry | Positive control |
+| F1-S4 | Same key, different payload | |
+| F1-S5 | Same key after key-store expiry or purge | |
+| F1-S6 | Process killed between claim and outcome | |
+| F1-S7 | Same key in concurrent batches | |
+| F1-S8 | Recoverable error, then retry with the same key | |
+
+Scenario IDs are stable: once released, an ID is never reused for a different scenario.
+
+## 5. Architecture
+
+Gradle (Kotlin DSL) multi-module build, Java 21.
+
+| Module | Responsibility | May depend on |
+| --- | --- | --- |
+| `pck-core` | Domain model (intent, attempt, execution, trial, verdict), `TargetAdapter` and `Scenario` interfaces, statistics | JDK only (+ SLF4J API) |
+| `pck-faults` | Fault injection: Toxiproxy (lost or delayed responses), container kill (crash), HAProxy (replicas); commit-event triggers | `pck-core`, Testcontainers, Toxiproxy client |
+| `pck-oracle` | Read-only JDBC oracle: duplicates, missed executions, ledger drift | `pck-core`, JDBC drivers |
+| `pck-scenarios` | F1 catalogue and controls | `pck-core`, `pck-faults` |
+| `pck-runner` | CLI (`pck`), run orchestration, seeds, raw CSV output | all above, picocli |
+| `pck-report` | `summary.md`, intervals, figures | `pck-core` |
+| `pck-adapter-reference` | Adapter for `codeaiforge/java-payment-service` | `pck-core` |
+| `pck-adapter-fineract` | Adapter for Apache Fineract® | `pck-core` |
+| `pck-adapter-generic-rest` | YAML-configured REST adapter | `pck-core`, Jackson YAML |
+| `pck-architecture-tests` | ArchUnit rules enforcing these boundaries (test-only, not published) | all modules (test scope) |
+
+**Target adapter contract** (`pck-core`):
+
+1. `start()` — bring the system up (Compose) or attach to a URL; expose the commit-event signal used by fault triggers.
+2. `send(Operation, KeyPolicy)` — submit one business operation; return the raw HTTP outcome.
+3. `oracle()` — read-only queries returning executions per `intent_id` and balances per account.
+4. `bypassIdempotency()` (optional) — enables seeded-defect mode.
+
+## 6. Design rules
+
+1. **Independent oracle.** Verdicts come from the ledger and the intent log only. The oracle uses its own read-only connection.
+2. **Controls first.** C0 and F1-S3 run before any scenario. A failed control voids the run.
+3. **Seeded-defect mode.** Each adapter can run F1-S2 with idempotency bypassed, to prove the oracle detects duplicates on that target.
+4. **Reproducible.** Image digests pinned in `versions.lock`; seed = first 8 bytes, big-endian signed `long`, of SHA-256 over the UTF-8 string `"<scenario_id>|<cell_id>|<run_index>"`, stored in every result row; results are never edited by hand.
+5. **Commit-triggered faults.** Faults fire on the system's commit event, never on a fixed delay.
+6. **No core changes for a new target.** A new system needs one adapter class or one YAML file.
+7. **Never production.** The kit refuses to run against a target that is not explicitly marked `TEST` or `STAGING`.
+
+## 7. Outputs
+
+- Raw: `results/<scenario>/<cell>/<run>.csv` — `intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`
+- Summary: `results/summary.md` — per scenario: n, events, rate, 95% interval (Wilson, or rule-of-three upper bound for zero events), HTTP status distribution, verdict
+- Machine-readable: `results/summary.json`, for CI gates
+
+## 8. Out of scope (v1.x)
+
+Load and performance testing · card-scheme protocols (ISO 8583) · general infrastructure chaos · a graphical UI · running against production.
+
+## 9. Business model
+
+The code is free. Revenue comes from services built on it:
+
+1. **Free:** the kit, the published Fineract study, the scorecard. These build trust.
+2. **Paid:** Readiness Assessment (two weeks, fixed scope). CodeAIForge writes the client adapter, runs the catalogue on staging, and delivers findings, a scorecard and a prioritised fix plan.
+3. **Paid, optional:** fix implementation, and CI integration of the kit as a regression gate.
+
+## 10. Milestones
+
+| Milestone | Content | Done when |
+| --- | --- | --- |
+| M1 | `pck-core`, `pck-oracle`, `pck-faults` (lost response), `pck-runner`, `reference` adapter, C0, F1-S1–S3 | Both controls pass against `java-payment-service` |
+| M2 | `fineract` adapter, F1-S4–S8, crash faults, 3 replicas, MariaDB | The Fineract study runs end to end with one command |
+| M3 | `generic-rest` adapter, seeded-defect mode for all adapters, `pck-report` polish | A third system tested with YAML only |
+| M4 | v1.0 release, documentation, repository made public with the Fineract study | Public tag and case-study page live |
+
+**Scope rule until M2 is done:** no feature that the Fineract study does not use.
+
+## 11. Success measures
+
+- The Fineract study is reproduced by at least one outsider.
+- Scenarios accepted, in whole or in part, into Apache Fineract® end-to-end tests.
+- First paid Readiness Assessment delivered with the kit.
+- An adapter for a new client system written in two days or less.
+
+## 12. Open questions
+
+- Does `java-payment-service` already have Testcontainers tests that can serve as the M1 skeleton?
+- How does each target expose a commit event (log line, database trigger, outbox row)? Decide per adapter in M1/M2.
+- Should F1-S5 run by default? It needs control of the target's purge job or clock.
+- Trademark search for "Payment Correctness Kit" in classes 9 and 42 before using the name in paid material.
