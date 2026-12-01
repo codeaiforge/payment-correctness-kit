@@ -29,7 +29,8 @@ public interface TargetAdapter extends AutoCloseable {
 
     /**
      * A valid operation for this target: accounts it knows and an amount it accepts. Scenarios know no target, so
-     * they take their operations from here (ADR-0010). Two calls with the same arguments return equal operations.
+     * they take their operations from here (ADR-0010). An adapter may hand out a fresh account on every call
+     * (ADR-0014), so a scenario asks once per intent and keeps the operation; the intent log records it.
      *
      * @param target the started target
      * @param intentId the identity the operation carries

@@ -8,9 +8,15 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 
 Becomes `0.2.0` (M2) when the maintainer tags it.
 
+### Added
+
+- `pck-adapter-fineract`: drives Apache Fineract® (ADR-0011 to ADR-0015). A target runs one endpoint (loan repayment, savings deposit or savings-to-savings transfer) and creates one fresh account per trial through Fineract's API at start. Every request carries the intent id as its payment detail's `receiptNumber`; the oracle counts the non-reversed ledger rows that carry it, and the commit signal reads the same row, both as a read-only database role. Not yet selectable with `pck --target` (#18).
+- `versions.lock`: `fineract`, for now Apache's image of the commit after the study's pinned one (same production code), until the study publishes its own build; `fineract-postgres`, PostgreSQL 16 as the study's protocol names.
+
 ### Changed
 
 - Drift is defined for deposits (the account is credited) and repayments (the loan's outstanding balance falls), as well as transfers.
+- `TargetAdapter.operation` may hand out a fresh account on every call (ADR-0014).
 
 ## [0.1.0] - 2026-12-01
 

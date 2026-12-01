@@ -1,0 +1,364 @@
+/*
+ * Copyright 2026 CodeAIForge
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.codeaiforge.pck.adapter.fineract;
+
+import com.codeaiforge.pck.core.target.TargetHandle;
+import com.codeaiforge.pck.core.versions.VersionsLock;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.Base64;
+import java.util.EnumMap;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Queue;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.sql.DataSource;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+/**
+ * Apache Fineract® and its PostgreSQL, from the images in {@code versions.lock} (ADR-0011), with a pool of fresh
+ * accounts per endpoint created through Fineract's API before any trial (ADR-0014).
+ *
+ * <p>Setup calls are not attempts: they carry no intent, no payment detail with a receipt number, and their responses
+ * are read only for the ids they return.
+ */
+final class FineractTarget implements TargetHandle {
+
+    /** Every account, loan and transfer is in this currency; amounts have two fraction digits. */
+    static final String CURRENCY = "USD";
+
+    static final String TENANT = "default";
+
+    private static final String ORACLE_ROLE = "pck_oracle";
+    private static final String TENANT_DB = "fineract_default";
+    private static final String CONTEXT = "/fineract-provider";
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH);
+    private static final Pattern RESOURCE_ID = Pattern.compile("\"resourceId\"\\s*:\\s*(\\d+)");
+
+    /**
+     * One trial's account. For a transfer, {@code id} is the funded source and {@code counterparty} the destination.
+     */
+    record Account(Endpoint endpoint, long id, long counterparty) {}
+
+    private final Network network;
+    private final PostgreSQLContainer postgres;
+    private final GenericContainer<?> fineract;
+    private final DataSource readOnlyDataSource;
+    private final String authorization;
+    private final long clientId;
+    private final Map<Endpoint, Queue<Account>> pools;
+
+    private FineractTarget(
+            Network network,
+            PostgreSQLContainer postgres,
+            GenericContainer<?> fineract,
+            DataSource readOnlyDataSource,
+            String authorization,
+            long clientId,
+            Map<Endpoint, Queue<Account>> pools) {
+        this.network = network;
+        this.postgres = postgres;
+        this.fineract = fineract;
+        this.readOnlyDataSource = readOnlyDataSource;
+        this.authorization = authorization;
+        this.clientId = clientId;
+        this.pools = pools;
+    }
+
+    /**
+     * Starts Fineract and creates the accounts.
+     *
+     * @param accounts how many fresh accounts each endpoint needs; one per trial
+     * @param today the business date of every setup call
+     */
+    static FineractTarget start(Map<Endpoint, Integer> accounts, LocalDate today) {
+        // Credentials are made per run and never leave this process and its containers.
+        SecureRandom secrets = new SecureRandom();
+        String dbPassword = hex(secrets, 16);
+        String oraclePassword = hex(secrets, 16);
+
+        Network network = Network.newNetwork();
+        PostgreSQLContainer postgres = new PostgreSQLContainer(
+                        DockerImageName.parse(VersionsLock.image("fineract-postgres"))
+                                .asCompatibleSubstituteFor("postgres"))
+                .withNetwork(network)
+                .withNetworkAliases("db")
+                .withDatabaseName("fineract_tenants")
+                .withPassword(dbPassword);
+        GenericContainer<?> fineract = new GenericContainer<>(DockerImageName.parse(VersionsLock.image("fineract")))
+                .withNetwork(network)
+                .withEnv("FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME", "org.postgresql.Driver")
+                .withEnv("FINERACT_HIKARI_JDBC_URL", "jdbc:postgresql://db:5432/fineract_tenants")
+                .withEnv("FINERACT_HIKARI_USERNAME", postgres.getUsername())
+                .withEnv("FINERACT_HIKARI_PASSWORD", dbPassword)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_HOSTNAME", "db")
+                .withEnv("FINERACT_DEFAULT_TENANTDB_PORT", "5432")
+                .withEnv("FINERACT_DEFAULT_TENANTDB_UID", postgres.getUsername())
+                .withEnv("FINERACT_DEFAULT_TENANTDB_PWD", dbPassword)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_IDENTIFIER", TENANT)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_NAME", TENANT_DB)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_TIMEZONE", "UTC")
+                .withEnv("FINERACT_SERVER_SSL_ENABLED", "false")
+                .withEnv("FINERACT_SERVER_PORT", "8080")
+                .withEnv("FINERACT_MANAGEMENT_ENDPOINT_WEB_EXPOSURE_INCLUDE", "health")
+                .withExposedPorts(8080)
+                .waitingFor(Wait.forHttp(CONTEXT + "/actuator/health").forStatusCode(200))
+                .withStartupTimeout(Duration.ofMinutes(5));
+        try {
+            postgres.start();
+            createTenantDatabase(postgres);
+            fineract.start();
+            createReadOnlyRole(postgres, oraclePassword);
+        } catch (RuntimeException e) {
+            stop(fineract, postgres, network);
+            throw e;
+        }
+        PGSimpleDataSource readOnly = new PGSimpleDataSource();
+        readOnly.setUrl(tenantJdbcUrl(postgres));
+        readOnly.setUser(ORACLE_ROLE);
+        readOnly.setPassword(oraclePassword);
+        // Fineract's demo administrator, which exists only in this throw-away tenant.
+        String authorization =
+                "Basic " + Base64.getEncoder().encodeToString("mifos:password".getBytes(StandardCharsets.UTF_8));
+        URI base = URI.create("http://" + fineract.getHost() + ":" + fineract.getMappedPort(8080));
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            Setup setup = new Setup(http, base, authorization, DATE.format(today));
+            long client = setup.client();
+            Map<Endpoint, Queue<Account>> pools = new EnumMap<>(Endpoint.class);
+            accounts.forEach((endpoint, n) -> pools.put(endpoint, setup.pool(endpoint, n, client)));
+            return new FineractTarget(network, postgres, fineract, readOnly, authorization, client, pools);
+        } catch (RuntimeException e) {
+            stop(fineract, postgres, network);
+            throw e;
+        }
+    }
+
+    @Override
+    public URI baseUri() {
+        return URI.create("http://" + fineract.getHost() + ":" + fineract.getMappedPort(8080));
+    }
+
+    String authorization() {
+        return authorization;
+    }
+
+    long clientId() {
+        return clientId;
+    }
+
+    /**
+     * @return the next fresh account for {@code endpoint}
+     * @throws IllegalStateException if the pool is exhausted: the run needs more accounts than it asked for
+     */
+    synchronized Account take(Endpoint endpoint) {
+        Queue<Account> pool = pools.get(endpoint);
+        Account next = pool == null ? null : pool.poll();
+        if (next == null) {
+            throw new IllegalStateException("no fresh " + endpoint.name().toLowerCase(Locale.ROOT)
+                    + " account left: start the target with one account per trial");
+        }
+        return next;
+    }
+
+    /** Connects as a role that may only read, so the database refuses writes whatever the driver does. */
+    DataSource readOnlyDataSource() {
+        return readOnlyDataSource;
+    }
+
+    @Override
+    public void close() {
+        stop(fineract, postgres, network);
+    }
+
+    /** Fineract's setup calls; each must succeed, or the target does not start. */
+    private record Setup(HttpClient http, URI base, String authorization, String date) {
+
+        private static final String DATED = "\"dateFormat\":\"dd MMMM yyyy\",\"locale\":\"en\"";
+
+        long client() {
+            return post(
+                    "/clients",
+                    "{\"officeId\":1,\"legalFormId\":1,\"firstname\":\"Payment\",\"lastname\":\"Correctness Kit\","
+                            + "\"active\":true,\"activationDate\":\"" + date + "\"," + DATED + "}");
+        }
+
+        Queue<Account> pool(Endpoint endpoint, int n, long client) {
+            Queue<Account> pool = new ArrayDeque<>(n);
+            switch (endpoint) {
+                case REPAYMENT -> {
+                    long product = loanProduct("pck loan", "PLR");
+                    for (int i = 0; i < n; i++) {
+                        pool.add(new Account(endpoint, loan(client, product), 0));
+                    }
+                }
+                case DEPOSIT -> {
+                    long product = savingsProduct("pck savings deposit", "PSD");
+                    for (int i = 0; i < n; i++) {
+                        pool.add(new Account(endpoint, savings(client, product), 0));
+                    }
+                }
+                case TRANSFER -> {
+                    long product = savingsProduct("pck savings transfer", "PST");
+                    for (int i = 0; i < n; i++) {
+                        long from = savings(client, product);
+                        post(
+                                "/savingsaccounts/" + from + "/transactions?command=deposit",
+                                "{\"transactionDate\":\"" + date + "\",\"transactionAmount\":1000,\"paymentTypeId\":1,"
+                                        + DATED + "}");
+                        pool.add(new Account(endpoint, from, savings(client, product)));
+                    }
+                }
+            }
+            return pool;
+        }
+
+        // Zero interest, one instalment: a loan's outstanding balance is what was disbursed minus what was repaid.
+        // Names are unique within the tenant: one product per endpoint.
+        private long loanProduct(String name, String shortName) {
+            return post(
+                    "/loanproducts",
+                    "{\"name\":\"" + name + "\",\"shortName\":\"" + shortName + "\","
+                            + "\"currencyCode\":\"" + CURRENCY + "\",\"digitsAfterDecimal\":2,\"inMultiplesOf\":0,"
+                            + "\"principal\":1000,\"numberOfRepayments\":1,\"repaymentEvery\":1,"
+                            + "\"repaymentFrequencyType\":2,\"interestRatePerPeriod\":0,\"interestRateFrequencyType\":2,"
+                            + "\"amortizationType\":1,\"interestType\":0,\"interestCalculationPeriodType\":1,"
+                            + "\"transactionProcessingStrategyCode\":\"mifos-standard-strategy\",\"accountingRule\":1,"
+                            + "\"daysInYearType\":1,\"daysInMonthType\":1,\"isInterestRecalculationEnabled\":false,"
+                            + "\"inArrearsTolerance\":0,\"loanScheduleType\":\"CUMULATIVE\",\"locale\":\"en\"}");
+        }
+
+        private long loan(long client, long product) {
+            long loan = post(
+                    "/loans",
+                    "{\"clientId\":" + client + ",\"productId\":" + product + ",\"principal\":1000,"
+                            + "\"loanTermFrequency\":1,\"loanTermFrequencyType\":2,\"numberOfRepayments\":1,"
+                            + "\"repaymentEvery\":1,\"repaymentFrequencyType\":2,\"interestRatePerPeriod\":0,"
+                            + "\"amortizationType\":1,\"interestType\":0,\"interestCalculationPeriodType\":1,"
+                            + "\"transactionProcessingStrategyCode\":\"mifos-standard-strategy\","
+                            + "\"expectedDisbursementDate\":\"" + date + "\",\"submittedOnDate\":\"" + date + "\","
+                            + "\"loanType\":\"individual\"," + DATED + "}");
+            post("/loans/" + loan + "?command=approve", "{\"approvedOnDate\":\"" + date + "\"," + DATED + "}");
+            post(
+                    "/loans/" + loan + "?command=disburse",
+                    "{\"actualDisbursementDate\":\"" + date + "\",\"transactionAmount\":1000," + DATED + "}");
+            return loan;
+        }
+
+        private long savingsProduct(String name, String shortName) {
+            return post(
+                    "/savingsproducts",
+                    "{\"name\":\"" + name + "\",\"shortName\":\"" + shortName + "\","
+                            + "\"currencyCode\":\"" + CURRENCY + "\",\"digitsAfterDecimal\":2,\"inMultiplesOf\":0,"
+                            + "\"nominalAnnualInterestRate\":0,\"interestCompoundingPeriodType\":1,"
+                            + "\"interestPostingPeriodType\":4,\"interestCalculationType\":1,"
+                            + "\"interestCalculationDaysInYearType\":365,\"accountingRule\":1,\"locale\":\"en\"}");
+        }
+
+        private long savings(long client, long product) {
+            long account = post(
+                    "/savingsaccounts",
+                    "{\"clientId\":" + client + ",\"productId\":" + product + ",\"submittedOnDate\":\"" + date + "\","
+                            + DATED + "}");
+            post(
+                    "/savingsaccounts/" + account + "?command=approve",
+                    "{\"approvedOnDate\":\"" + date + "\"," + DATED + "}");
+            post(
+                    "/savingsaccounts/" + account + "?command=activate",
+                    "{\"activatedOnDate\":\"" + date + "\"," + DATED + "}");
+            return account;
+        }
+
+        private long post(String path, String body) {
+            HttpRequest request = HttpRequest.newBuilder(base.resolve(CONTEXT + "/api/v1" + path))
+                    .timeout(Duration.ofSeconds(60))
+                    .header("Authorization", authorization)
+                    .header("Fineract-Platform-TenantId", TENANT)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> response;
+            try {
+                response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            } catch (IOException e) {
+                throw new IllegalStateException("Fineract setup call " + path + " failed: " + e.getMessage(), e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted during Fineract setup", e);
+            }
+            Matcher id = RESOURCE_ID.matcher(response.body());
+            if (response.statusCode() / 100 != 2 || !id.find()) {
+                // Setup bodies hold only the demo tenant's ids and validation messages, never account data of a user.
+                throw new IllegalStateException(
+                        "Fineract setup call " + path + " answered " + response.statusCode() + ": " + response.body());
+            }
+            return Long.parseLong(id.group(1));
+        }
+    }
+
+    private static void createTenantDatabase(PostgreSQLContainer postgres) {
+        try (Connection c = postgres.createConnection("");
+                Statement s = c.createStatement()) {
+            s.execute("CREATE DATABASE " + TENANT_DB);
+        } catch (SQLException e) {
+            throw new IllegalStateException("could not create Fineract's tenant database", e);
+        }
+    }
+
+    // Run once Fineract has migrated the tenant, so the grant covers its tables. The role lives only in this
+    // throw-away database.
+    private static void createReadOnlyRole(PostgreSQLContainer postgres, String password) {
+        try (Connection c = postgres.createConnection("");
+                Statement s = c.createStatement()) {
+            s.execute("CREATE ROLE " + ORACLE_ROLE + " LOGIN PASSWORD '" + password + "'");
+            s.execute("GRANT CONNECT ON DATABASE " + TENANT_DB + " TO " + ORACLE_ROLE);
+        } catch (SQLException e) {
+            throw new IllegalStateException("could not create the oracle's read-only role", e);
+        }
+        try (Connection c = DriverManager.getConnection(
+                        tenantJdbcUrl(postgres), postgres.getUsername(), postgres.getPassword());
+                Statement s = c.createStatement()) {
+            s.execute("GRANT USAGE ON SCHEMA public TO " + ORACLE_ROLE);
+            s.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO " + ORACLE_ROLE);
+        } catch (SQLException e) {
+            throw new IllegalStateException("could not grant the oracle read access to the tenant", e);
+        }
+    }
+
+    private static String tenantJdbcUrl(PostgreSQLContainer postgres) {
+        return "jdbc:postgresql://" + postgres.getHost() + ":" + postgres.getMappedPort(5432) + "/" + TENANT_DB;
+    }
+
+    private static void stop(GenericContainer<?> fineract, PostgreSQLContainer postgres, Network network) {
+        fineract.stop();
+        postgres.stop();
+        network.close();
+    }
+
+    private static String hex(SecureRandom random, int bytes) {
+        byte[] b = new byte[bytes];
+        random.nextBytes(b);
+        return HexFormat.of().formatHex(b);
+    }
+}

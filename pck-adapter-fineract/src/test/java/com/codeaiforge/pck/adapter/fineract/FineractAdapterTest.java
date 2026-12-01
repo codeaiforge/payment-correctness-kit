@@ -5,29 +5,86 @@
 package com.codeaiforge.pck.adapter.fineract;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.codeaiforge.pck.core.model.IntentId;
+import com.codeaiforge.pck.core.model.KeyPolicy;
+import com.codeaiforge.pck.core.sql.ReadOnlySql;
 import com.codeaiforge.pck.core.target.Environment;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class FineractAdapterTest {
 
     final FineractAdapter adapter = new FineractAdapter();
 
-    @Test
-    void refusesProductionBeforeAnythingElse() {
-        assertThatIllegalStateException()
-                .isThrownBy(() -> adapter.start(new TargetConfig("fineract", Environment.PRODUCTION, Map.of())));
+    static TargetConfig config(Environment env, Map<String, String> properties) {
+        return new TargetConfig("fineract", env, properties);
     }
 
     @Test
-    void isAStubUntilM2() {
+    void refusesProductionBeforeAnythingElse() {
         assertThat(adapter.name()).isEqualTo("fineract");
-        assertThatThrownBy(() -> adapter.start(new TargetConfig("fineract", Environment.TEST, Map.of())))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("M2");
+        assertThatIllegalStateException()
+                .isThrownBy(() ->
+                        adapter.start(config(Environment.PRODUCTION, Map.of("endpoint", "deposit", "accounts", "1"))));
+    }
+
+    @Test
+    void needsAnEndpointAndAnAccountCountBeforeStartingAnything() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> adapter.start(config(Environment.TEST, Map.of("accounts", "1"))))
+                .withMessageContaining("'endpoint'");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() ->
+                        adapter.start(config(Environment.TEST, Map.of("endpoint", "withdrawal", "accounts", "1"))))
+                .withMessageContaining("repayment, deposit or transfer");
+        assertThatIllegalArgumentException()
+                .isThrownBy(
+                        () -> adapter.start(config(Environment.TEST, Map.of("endpoint", "deposit", "accounts", "0"))))
+                .withMessageContaining(">= 1");
+    }
+
+    @Test
+    void anOperationNeedsAStartedTarget() {
+        assertThatIllegalStateException()
+                .isThrownBy(() -> adapter.oracle(null))
+                .withMessageContaining("start the target first");
+    }
+
+    @Test
+    void noKeySendsNoHeaderAndOtherPoliciesSendTheirKey() {
+        IntentId original = new IntentId(new UUID(0x4000L, 1));
+        assertThat(FineractAdapter.key(new KeyPolicy.NoKey())).isEmpty();
+        assertThat(FineractAdapter.key(new KeyPolicy.SameKey("k-1"))).contains("k-1");
+        assertThat(FineractAdapter.key(new KeyPolicy.ReusedKeyDifferentPayload("k-0", original)))
+                .contains("k-0");
+    }
+
+    @Test
+    void keysLongerThanFineractsColumnAreRefused() {
+        assertThat(FineractAdapter.key(new KeyPolicy.SameKey("k".repeat(50)))).isPresent();
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> FineractAdapter.key(new KeyPolicy.SameKey("k".repeat(51))));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Endpoint.class)
+    void everyQueryOnlyReads(Endpoint endpoint) {
+        assertThat(ReadOnlySql.require(endpoint.executionsSql())).contains("receipt_number");
+        assertThat(ReadOnlySql.require(endpoint.committedSql())).endsWith("p.receipt_number = ?");
+        assertThat(ReadOnlySql.require(FineractAdapter.BALANCES_SQL)).isNotBlank();
+    }
+
+    @Test
+    void endpointsAreNamedAsInCellIds() {
+        assertThat(Endpoint.named("repayment")).isEqualTo(Endpoint.REPAYMENT);
+        assertThat(Endpoint.named("deposit")).isEqualTo(Endpoint.DEPOSIT);
+        assertThat(Endpoint.named("transfer")).isEqualTo(Endpoint.TRANSFER);
     }
 }
