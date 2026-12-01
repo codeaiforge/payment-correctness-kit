@@ -213,7 +213,7 @@ sequenceDiagram
     Trial->>HA: retries, same key, until a definitive answer or 5 attempts
 ```
 
-**Planned (#21):** the reference target's crash point. Its claim and payment commit in one transaction, so it needs a different window.
+The reference target's crash point ([ADR-0019](../adr/0019-reference-crash-point-locks-the-payment-table-behind-haproxy.md)) follows the same steps with another window: its claim and payment commit in one transaction, so it holds `LOCK TABLE payment IN SHARE MODE`, and the claimant is the session blocked by it that has inserted into `idempotency_key`.
 
 ## 6. The targets at run time
 
@@ -224,23 +224,25 @@ The fault proxy sits in front of whatever base URI a target exposes. Oracles con
 ```mermaid
 flowchart LR
     pck["pck"] --> proxy["Toxiproxy"]
-    proxy --> svc["java-payment-service<br/>POST /payments"]
-    svc --> pg[("PostgreSQL 18<br/>payment")]
+    proxy --> ha["HAProxy"]
+    ha --> svc["java-payment-service<br/>POST /payments"]
+    svc --> pg[("PostgreSQL 18<br/>payment, idempotency_key")]
     svc --> kafka["Kafka + Apicurio"]
     svc --> wm["WireMock<br/>account, limit, payment systems"]
     oracle["oracle and commit signal<br/>role pck_oracle, SELECT only"] --> pg
+    crash["crash point<br/>admin connection: table lock only"] -.-> pg
 
     classDef ledger fill:#2e7d32,color:#fff,stroke:#2e7d32
     classDef fault fill:#ef6c00,color:#fff,stroke:#ef6c00
     classDef target fill:#757575,color:#fff,stroke:#757575
     classDef kit fill:#1f4e79,color:#fff,stroke:#1f4e79
     class pck kit
-    class proxy fault
-    class svc,pg,kafka,wm target
+    class proxy,crash fault
+    class ha,svc,pg,kafka,wm target
     class oracle ledger
 ```
 
-Decisions: [ADR-0001](../adr/0001-reference-operation-is-payment-creation.md) to [ADR-0007](../adr/0007-adapters-use-pck-oracle-for-read-only-jdbc.md).
+Decisions: [ADR-0001](../adr/0001-reference-operation-is-payment-creation.md) to [ADR-0007](../adr/0007-adapters-use-pck-oracle-for-read-only-jdbc.md), and [ADR-0019](../adr/0019-reference-crash-point-locks-the-payment-table-behind-haproxy.md) for HAProxy and the crash point.
 
 ### Apache Fineract®
 

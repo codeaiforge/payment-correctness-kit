@@ -168,4 +168,27 @@ class ReferenceAdapterIT {
                     .withMessageContaining("permission denied");
         }
     }
+
+    @Test
+    void theServiceIsKilledAfterItsClaimAndBeforeItsPaymentCommits() throws Exception {
+        Operation op = transfer();
+        KeyPolicy key = new KeyPolicy.SameKey("it-" + op.intentId().value());
+        var crash = adapter.crashPoint(target).orElseThrow();
+        java.util.concurrent.CompletableFuture<AttemptOutcome> attempt;
+        try (var hold = crash.hold(op)) {
+            attempt = java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> adapter.send(target, target.baseUri(), op, key, Duration.ofSeconds(5)));
+            assertThat(hold.awaitClaim(TIMEOUT)).as("claimed").isTrue();
+            hold.killClaimant();
+        }
+        assertThat(attempt.get().definitive())
+                .as("no answer from a killed service")
+                .isFalse();
+        assertThat(executions(op.intentId()))
+                .as("killed before the payment committed")
+                .isZero();
+        assertThat(status(adapter.send(target, target.baseUri(), transfer(), new KeyPolicy.NoKey(), TIMEOUT)))
+                .as("the restarted service serves again")
+                .isEqualTo(201);
+    }
 }

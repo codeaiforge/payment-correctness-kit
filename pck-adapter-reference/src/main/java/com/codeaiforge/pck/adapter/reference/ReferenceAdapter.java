@@ -15,6 +15,7 @@ import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.CommitSignal;
+import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.EnvironmentGuard;
 import com.codeaiforge.pck.core.target.IdempotencyBypass;
 import com.codeaiforge.pck.core.target.LedgerOracle;
@@ -174,6 +175,12 @@ public final class ReferenceAdapter implements TargetAdapter {
                 bypassed.set(false);
             }
         });
+    }
+
+    /** Kills the service after it claimed a key and before its payment commits (ADR-0019). */
+    @Override
+    public Optional<CrashPoint> crashPoint(TargetHandle target) {
+        return Optional.of(new ReferenceCrashPoint(own(target)));
     }
 
     @Override
