@@ -47,7 +47,8 @@ class FineractAdapterIT {
     static void start() {
         target = FineractTarget.start(
                 Map.of(Endpoint.REPAYMENT, 4, Endpoint.DEPOSIT, 4, Endpoint.TRANSFER, 4),
-                LocalDate.now(ZoneOffset.UTC));
+                LocalDate.now(ZoneOffset.UTC),
+                1);
         for (Endpoint e : Endpoint.values()) {
             adapters.put(e, new FineractAdapter(e, Clock.systemUTC()));
         }

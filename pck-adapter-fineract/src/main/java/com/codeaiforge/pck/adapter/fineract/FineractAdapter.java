@@ -107,7 +107,8 @@ public final class FineractAdapter implements TargetAdapter {
 
     /**
      * @param config needs {@code endpoint} ({@code repayment}, {@code deposit} or {@code transfer}) and {@code
-     *     trials}, the number of operations the run will ask for, controls included
+     *     trials}, the number of operations the run will ask for, controls included; {@code replicas}, the Fineract
+     *     instances behind HAProxy, is 1 unless given
      */
     @Override
     public TargetHandle start(TargetConfig config) {
@@ -123,8 +124,18 @@ public final class FineractAdapter implements TargetAdapter {
         if (accounts < 1) {
             throw new IllegalArgumentException("trials must be >= 1: " + accounts);
         }
+        int replicas;
+        try {
+            replicas = Integer.parseInt(config.properties().getOrDefault("replicas", "1"));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(
+                    "replicas must be a number: " + config.properties().get("replicas"), e);
+        }
+        if (replicas < 1) {
+            throw new IllegalArgumentException("replicas must be >= 1: " + replicas);
+        }
         this.endpoint = chosen;
-        return FineractTarget.start(Map.of(chosen, accounts), LocalDate.now(clock));
+        return FineractTarget.start(Map.of(chosen, accounts), LocalDate.now(clock), replicas);
     }
 
     /** A fresh account for every call (ADR-0014), moving {@link #AMOUNT}. */

@@ -21,9 +21,11 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.EnumMap;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
@@ -34,12 +36,19 @@ import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.images.builder.Transferable;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
  * Apache Fineract® and its PostgreSQL, from the images in {@code versions.lock} (ADR-0011), with a pool of fresh
  * accounts per endpoint created through Fineract's API before any trial (ADR-0014).
+ *
+ * <p>One or more Fineract replicas share the database behind an HAProxy round-robin load balancer, whatever their
+ * number, so cells with one and three replicas differ in the replicas alone (the study's {@code PROTOCOL.md} §3).
+ * {@link #baseUri()} is HAProxy's, and the fault proxy sits in front of it (ADR-0008); the oracle and the signals read
+ * the shared database.
  *
  * <p>Setup calls are not attempts: they carry no intent, no payment detail with a receipt number, and their responses
  * are read only for the ids they return.
@@ -54,6 +63,7 @@ final class FineractTarget implements TargetHandle {
     private static final String ORACLE_ROLE = "pck_oracle";
     private static final String TENANT_DB = "fineract_default";
     private static final String CONTEXT = "/fineract-provider";
+    private static final int STATS_PORT = 8404;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH);
     private static final Pattern RESOURCE_ID = Pattern.compile("\"resourceId\"\\s*:\\s*(\\d+)");
 
@@ -64,7 +74,8 @@ final class FineractTarget implements TargetHandle {
 
     private final Network network;
     private final PostgreSQLContainer postgres;
-    private final GenericContainer<?> fineract;
+    private final List<GenericContainer<?>> replicas;
+    private final GenericContainer<?> haproxy;
     private final DataSource readOnlyDataSource;
     private final String authorization;
     private final long clientId;
@@ -73,14 +84,16 @@ final class FineractTarget implements TargetHandle {
     private FineractTarget(
             Network network,
             PostgreSQLContainer postgres,
-            GenericContainer<?> fineract,
+            List<GenericContainer<?>> replicas,
+            GenericContainer<?> haproxy,
             DataSource readOnlyDataSource,
             String authorization,
             long clientId,
             Map<Endpoint, Queue<Account>> pools) {
         this.network = network;
         this.postgres = postgres;
-        this.fineract = fineract;
+        this.replicas = replicas;
+        this.haproxy = haproxy;
         this.readOnlyDataSource = readOnlyDataSource;
         this.authorization = authorization;
         this.clientId = clientId;
@@ -92,8 +105,12 @@ final class FineractTarget implements TargetHandle {
      *
      * @param accounts how many fresh accounts each endpoint needs; one per trial
      * @param today the business date of every setup call
+     * @param replicaCount Fineract instances behind HAProxy, {@code >= 1}
      */
-    static FineractTarget start(Map<Endpoint, Integer> accounts, LocalDate today) {
+    static FineractTarget start(Map<Endpoint, Integer> accounts, LocalDate today, int replicaCount) {
+        if (replicaCount < 1) {
+            throw new IllegalArgumentException("replicas must be >= 1: " + replicaCount);
+        }
         // Credentials are made per run and never leave this process and its containers.
         SecureRandom secrets = new SecureRandom();
         String dbPassword = hex(secrets, 16);
@@ -107,32 +124,25 @@ final class FineractTarget implements TargetHandle {
                 .withNetworkAliases("db")
                 .withDatabaseName("fineract_tenants")
                 .withPassword(dbPassword);
-        GenericContainer<?> fineract = new GenericContainer<>(DockerImageName.parse(VersionsLock.image("fineract")))
+        List<GenericContainer<?>> replicas = new ArrayList<>();
+        for (int i = 1; i <= replicaCount; i++) {
+            replicas.add(replica(i, postgres.getUsername(), dbPassword, network));
+        }
+        GenericContainer<?> haproxy = new GenericContainer<>(DockerImageName.parse(VersionsLock.image("haproxy")))
                 .withNetwork(network)
-                .withEnv("FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME", "org.postgresql.Driver")
-                .withEnv("FINERACT_HIKARI_JDBC_URL", "jdbc:postgresql://db:5432/fineract_tenants")
-                .withEnv("FINERACT_HIKARI_USERNAME", postgres.getUsername())
-                .withEnv("FINERACT_HIKARI_PASSWORD", dbPassword)
-                .withEnv("FINERACT_DEFAULT_TENANTDB_HOSTNAME", "db")
-                .withEnv("FINERACT_DEFAULT_TENANTDB_PORT", "5432")
-                .withEnv("FINERACT_DEFAULT_TENANTDB_UID", postgres.getUsername())
-                .withEnv("FINERACT_DEFAULT_TENANTDB_PWD", dbPassword)
-                .withEnv("FINERACT_DEFAULT_TENANTDB_IDENTIFIER", TENANT)
-                .withEnv("FINERACT_DEFAULT_TENANTDB_NAME", TENANT_DB)
-                .withEnv("FINERACT_DEFAULT_TENANTDB_TIMEZONE", "UTC")
-                .withEnv("FINERACT_SERVER_SSL_ENABLED", "false")
-                .withEnv("FINERACT_SERVER_PORT", "8080")
-                .withEnv("FINERACT_MANAGEMENT_ENDPOINT_WEB_EXPOSURE_INCLUDE", "health")
-                .withExposedPorts(8080)
-                .waitingFor(Wait.forHttp(CONTEXT + "/actuator/health").forStatusCode(200))
-                .withStartupTimeout(Duration.ofMinutes(5));
+                .withCopyToContainer(Transferable.of(haproxyConfig(replicaCount)), "/usr/local/etc/haproxy/haproxy.cfg")
+                .withExposedPorts(8080, STATS_PORT)
+                .waitingFor(Wait.forHttp("/stats").forPort(STATS_PORT));
         try {
             postgres.start();
             createTenantDatabase(postgres);
-            fineract.start();
+            // The first replica migrates the tenant; the others start on the migrated schema, together.
+            replicas.getFirst().start();
+            Startables.deepStart(replicas.subList(1, replicas.size())).join();
+            haproxy.start();
             createReadOnlyRole(postgres, oraclePassword);
         } catch (RuntimeException e) {
-            stop(fineract, postgres, network);
+            stop(haproxy, replicas, postgres, network);
             throw e;
         }
         PGSimpleDataSource readOnly = new PGSimpleDataSource();
@@ -142,22 +152,27 @@ final class FineractTarget implements TargetHandle {
         // Fineract's demo administrator, which exists only in this throw-away tenant.
         String authorization =
                 "Basic " + Base64.getEncoder().encodeToString("mifos:password".getBytes(StandardCharsets.UTF_8));
-        URI base = URI.create("http://" + fineract.getHost() + ":" + fineract.getMappedPort(8080));
+        URI base = URI.create("http://" + haproxy.getHost() + ":" + haproxy.getMappedPort(8080));
         try (HttpClient http = HttpClient.newHttpClient()) {
             Setup setup = new Setup(http, base, authorization, DATE.format(today));
             long client = setup.client();
             Map<Endpoint, Queue<Account>> pools = new EnumMap<>(Endpoint.class);
             accounts.forEach((endpoint, n) -> pools.put(endpoint, setup.pool(endpoint, n, client)));
-            return new FineractTarget(network, postgres, fineract, readOnly, authorization, client, pools);
+            return new FineractTarget(network, postgres, replicas, haproxy, readOnly, authorization, client, pools);
         } catch (RuntimeException e) {
-            stop(fineract, postgres, network);
+            stop(haproxy, replicas, postgres, network);
             throw e;
         }
     }
 
     @Override
     public URI baseUri() {
-        return URI.create("http://" + fineract.getHost() + ":" + fineract.getMappedPort(8080));
+        return URI.create("http://" + haproxy.getHost() + ":" + haproxy.getMappedPort(8080));
+    }
+
+    /** HAProxy's statistics as CSV, one row per replica with its request count ({@code stot}). */
+    URI statsUri() {
+        return URI.create("http://" + haproxy.getHost() + ":" + haproxy.getMappedPort(STATS_PORT) + "/stats;csv");
     }
 
     String authorization() {
@@ -189,7 +204,7 @@ final class FineractTarget implements TargetHandle {
 
     @Override
     public void close() {
-        stop(fineract, postgres, network);
+        stop(haproxy, replicas, postgres, network);
     }
 
     /** Fineract's setup calls; each must succeed, or the target does not start. */
@@ -350,8 +365,68 @@ final class FineractTarget implements TargetHandle {
         return "jdbc:postgresql://" + postgres.getHost() + ":" + postgres.getMappedPort(5432) + "/" + TENANT_DB;
     }
 
-    private static void stop(GenericContainer<?> fineract, PostgreSQLContainer postgres, Network network) {
-        fineract.stop();
+    private static GenericContainer<?> replica(int i, String dbUser, String dbPassword, Network network) {
+        return new GenericContainer<>(DockerImageName.parse(VersionsLock.image("fineract")))
+                .withNetwork(network)
+                .withNetworkAliases("fineract-" + i)
+                .withEnv("FINERACT_NODE_ID", Integer.toString(i))
+                .withEnv("FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME", "org.postgresql.Driver")
+                .withEnv("FINERACT_HIKARI_JDBC_URL", "jdbc:postgresql://db:5432/fineract_tenants")
+                .withEnv("FINERACT_HIKARI_USERNAME", dbUser)
+                .withEnv("FINERACT_HIKARI_PASSWORD", dbPassword)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_HOSTNAME", "db")
+                .withEnv("FINERACT_DEFAULT_TENANTDB_PORT", "5432")
+                .withEnv("FINERACT_DEFAULT_TENANTDB_UID", dbUser)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_PWD", dbPassword)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_IDENTIFIER", TENANT)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_NAME", TENANT_DB)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_TIMEZONE", "UTC")
+                .withEnv("FINERACT_SERVER_SSL_ENABLED", "false")
+                .withEnv("FINERACT_SERVER_PORT", "8080")
+                .withEnv("FINERACT_MANAGEMENT_ENDPOINT_WEB_EXPOSURE_INCLUDE", "health")
+                .withExposedPorts(8080)
+                .waitingFor(Wait.forHttp(CONTEXT + "/actuator/health").forStatusCode(200))
+                .withStartupTimeout(Duration.ofMinutes(5));
+    }
+
+    // Round robin over every replica. Server timeouts are far beyond the client's 5 s, so HAProxy never answers in
+    // Fineract's place; it retries only connections that failed before the request was sent (its default).
+    static String haproxyConfig(int replicaCount) {
+        StringBuilder cfg = new StringBuilder("""
+                defaults
+                  mode http
+                  timeout connect 5s
+                  timeout client 120s
+                  timeout server 120s
+                frontend api
+                  bind :8080
+                  default_backend fineract
+                backend fineract
+                  balance roundrobin
+                  option httpchk GET %s/actuator/health
+                """.formatted(CONTEXT));
+        for (int i = 1; i <= replicaCount; i++) {
+            cfg.append("  server fineract-")
+                    .append(i)
+                    .append(" fineract-")
+                    .append(i)
+                    .append(":8080 check\n");
+        }
+        return cfg.append("""
+                listen stats
+                  bind :%d
+                  stats enable
+                  stats uri /stats
+                """.formatted(STATS_PORT)).toString();
+    }
+
+    private static void stop(
+            GenericContainer<?> haproxy,
+            List<GenericContainer<?>> replicas,
+            PostgreSQLContainer postgres,
+            Network network) {
+        haproxy.stop();
+        replicas.forEach(GenericContainer::stop);
         postgres.stop();
         network.close();
     }

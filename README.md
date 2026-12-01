@@ -63,7 +63,7 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Implemented: the `reference` and `fineract` targets on PostgreSQL with one replica, the controls, F1-S1 and F1-S2. MariaDB, replicas and F1-S4 to F1-S8 arrive with the rest of M2.
+> Implemented: the `reference` target, and the `fineract` target on PostgreSQL with one or more replicas; the controls, F1-S1 and F1-S2. MariaDB and F1-S4 to F1-S8 arrive with the rest of M2.
 
 Requirements: Java 21, Docker (for Testcontainers).
 

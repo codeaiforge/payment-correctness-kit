@@ -291,9 +291,9 @@ public final class PckCommand implements Runnable {
             }
         }
 
-        /** MariaDB and replicas arrive in M2 (#16, #17). */
+        /** MariaDB arrives in M2 (#16). */
         boolean implemented() {
-            return db == Db.POSTGRES && replicas == 1;
+            return db == Db.POSTGRES;
         }
 
         CellId id(String adapterName) {
@@ -303,11 +303,13 @@ public final class PckCommand implements Runnable {
 
         /**
          * What the adapter is told: {@code trials}, how many operations the run will ask it for (both controls, then
-         * the scenario, {@code n} each), and {@code endpoint} if given. An adapter refuses what it cannot honour.
+         * the scenario, {@code n} each), {@code replicas}, and {@code endpoint} if given. An adapter refuses what it
+         * cannot honour.
          */
         Map<String, String> properties(int n, boolean scenario) {
             Map<String, String> p = new HashMap<>();
             p.put("trials", Integer.toString(n * (2 + (scenario ? 1 : 0))));
+            p.put("replicas", Integer.toString(replicas));
             if (endpoint != null) {
                 p.put("endpoint", endpoint);
             }

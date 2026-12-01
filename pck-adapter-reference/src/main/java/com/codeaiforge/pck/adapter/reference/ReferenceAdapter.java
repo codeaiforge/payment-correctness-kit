@@ -98,6 +98,9 @@ public final class ReferenceAdapter implements TargetAdapter {
             throw new IllegalArgumentException(
                     "the reference target has one endpoint, POST /payments; drop --endpoint");
         }
+        if (!config.properties().getOrDefault("replicas", "1").equals("1")) {
+            throw new IllegalArgumentException("the reference target runs one instance; drop --replicas");
+        }
         return ReferenceTarget.start();
     }
 

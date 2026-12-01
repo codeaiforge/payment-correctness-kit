@@ -25,3 +25,5 @@ toxiproxy=ghcr.io/shopify/toxiproxy@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720
 fineract=apache/fineract@sha256:e49b3566d084ba83e53557e9bcad7748052a9a516165f78017b0a212eded3bb0
 # postgres:16-alpine, the PostgreSQL major the study's PROTOCOL.md §3 names.
 fineract-postgres=postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+# haproxy:3.2-alpine, the round-robin load balancer in front of several replicas (PROTOCOL.md §3, #17).
+haproxy=haproxy@sha256:6e68cf7542cc9e23f052ce6bf95af9d3373685fe1f766caa58a6620188f34099
