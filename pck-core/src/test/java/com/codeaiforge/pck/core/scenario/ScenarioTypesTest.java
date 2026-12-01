@@ -84,11 +84,12 @@ class ScenarioTypesTest {
         Clock clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         var log = new InMemoryIntentLog();
         var rng = new SplittableRandom(1);
-        assertThat(new TrialContext(adapter, handle, log, rng, clock, 1L, 0).runIndex())
+        assertThat(new TrialContext(adapter, handle, handle.baseUri(), log, rng, clock, 1L, 0).runIndex())
                 .isZero();
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new TrialContext(adapter, handle, log, rng, clock, 1L, -1));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TrialContext(adapter, handle, log, rng, null, 1L, 0));
+                .isThrownBy(() -> new TrialContext(adapter, handle, handle.baseUri(), log, rng, clock, 1L, -1));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new TrialContext(adapter, handle, handle.baseUri(), log, rng, null, 1L, 0));
     }
 
     static final class NoopHandle implements TargetHandle {

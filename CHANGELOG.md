@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `pck-oracle`: read-only JDBC ledger oracle, each query in a read-only transaction.
 - `pck-scenarios`: F1 scenario catalogue (C0, F1-S1 to F1-S8) with C0 and F1-S3 as controls.
 - `pck-report`: Markdown summary renderer.
-- `pck-runner`: `pck` CLI with `list`; `controls`, `run` and `report` validate their arguments and exit 2 until M1.
+- `pck-runner`: `pck` CLI with `list`; `controls`, `run` and `report` validate their arguments and exit 2 until M1. `TrialLoop` runs a scenario n times with derived seeds and one intent log; `ResultWriter` writes each run's CSV once and leaves it read-only.
 - `pck-adapter-fineract`, `pck-adapter-generic-rest`: adapter stubs that refuse production targets; generic-rest loads and validates its YAML configuration.
 - `pck-architecture-tests`: ArchUnit rules for module boundaries, seeded randomness, injected time and no `double` in the model.
 - CI: build and DCO workflows; Dependabot for Gradle and GitHub Actions.
@@ -24,3 +24,4 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 
 - `TargetAdapter.send` takes the endpoint to send to, so attempts can go through the fault proxy (ADR-0008).
+- `TrialContext` carries that endpoint to each trial.
