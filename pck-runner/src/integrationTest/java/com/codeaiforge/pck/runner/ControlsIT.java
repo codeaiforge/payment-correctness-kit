@@ -47,4 +47,34 @@ class ControlsIT {
             }
         }
     }
+
+    @Test
+    void bothControlsPassOnAFineractCellNamedByItsFlags() throws IOException {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        CommandLine cmd = PckCommand.commandLine();
+        cmd.setOut(new PrintWriter(out, true));
+        cmd.setErr(new PrintWriter(err, true));
+
+        int exit = cmd.execute(
+                "controls",
+                "--target",
+                "fineract",
+                "--endpoint",
+                "deposit",
+                "--n",
+                "2",
+                "--results",
+                results.toString());
+
+        assertThat(exit).as(out + "\n" + err).isZero();
+        assertThat(out.toString())
+                .contains("C0     pass    2/2 trials executed exactly once with zero drift")
+                .contains("F1-S3  pass    2/2 trials show a duplicate");
+        for (String scenario : List.of("C0", "F1-S3")) {
+            try (Stream<Path> files = Files.list(results.resolve(scenario).resolve("fineract-postgres-r1-deposit"))) {
+                assertThat(Files.readAllLines(files.findFirst().orElseThrow())).hasSize(3);
+            }
+        }
+    }
 }

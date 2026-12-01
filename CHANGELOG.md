@@ -10,8 +10,11 @@ Becomes `0.2.0` (M2) when the maintainer tags it.
 
 ### Added
 
-- `pck-adapter-fineract`: drives Apache Fineract® (ADR-0011 to ADR-0015). A target runs one endpoint (loan repayment, savings deposit or savings-to-savings transfer) and creates one fresh account per trial through Fineract's API at start. Every request carries the intent id as its payment detail's `receiptNumber`; the oracle counts the non-reversed ledger rows that carry it, and the commit signal reads the same row, both as a read-only database role. Not yet selectable with `pck --target` (#18).
+- `pck-adapter-fineract`: drives Apache Fineract® (ADR-0011 to ADR-0015). A target runs one endpoint (loan repayment, savings deposit or savings-to-savings transfer) and creates one fresh account per trial through Fineract's API at start. Every request carries the intent id as its payment detail's `receiptNumber`; the oracle counts the non-reversed ledger rows that carry it, and the commit signal reads the same row, both as a read-only database role. Selected with `--target fineract --endpoint <repayment|deposit|transfer>`.
 - `versions.lock`: `fineract`, for now Apache's image of the commit after the study's pinned one (same production code), until the study publishes its own build; `fineract-postgres`, PostgreSQL 16 as the study's protocol names.
+
+- `pck controls` and `pck run`: `--endpoint`, and the cell flags `--db` and `--replicas` on `controls` too (ADR-0016). The cell id is derived from the flags, e.g. `fineract-postgres-r1-deposit`; the adapter is told the endpoint and how many trials the run sends.
+- `pck --target fineract` (ADR-0016).
 
 ### Changed
 

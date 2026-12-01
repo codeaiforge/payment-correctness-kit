@@ -56,9 +56,37 @@ class PckCommandTest {
 
     @Test
     void anUnknownTargetIsAUsageErrorNamingTheKnownOnes() {
+        Result r = run("controls", "--target", "bogus");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("Unknown target: bogus (available: fineract, reference)");
+    }
+
+    @Test
+    void fineractWithoutAnEndpointIsAUsageErrorBeforeAnythingStarts() {
         Result r = run("controls", "--target", "fineract");
         assertThat(r.exit()).isEqualTo(1);
-        assertThat(r.err()).contains("Unknown target: fineract (available: reference)");
+        assertThat(r.err()).contains("fineract: the fineract target needs 'endpoint': repayment, deposit or transfer");
+    }
+
+    @Test
+    void anEndpointOnTheReferenceTargetIsAUsageError() {
+        Result r = run("controls", "--target", "reference", "--endpoint", "deposit");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("drop --endpoint");
+    }
+
+    @Test
+    void theCellIdComesFromTheFlags() {
+        PckCommand.CellOptions cell = new PckCommand.CellOptions();
+        cell.db = PckCommand.Db.POSTGRES;
+        cell.replicas = 1;
+        assertThat(cell.id("reference").value()).isEqualTo("reference-postgres-r1");
+        cell.endpoint = "repayment";
+        cell.db = PckCommand.Db.MARIADB;
+        cell.replicas = 3;
+        assertThat(cell.id("fineract").value()).isEqualTo("fineract-mariadb-r3-repayment");
+        assertThat(cell.properties(1000, true)).containsEntry("trials", "3000").containsEntry("endpoint", "repayment");
+        assertThat(cell.properties(10, false)).containsEntry("trials", "20");
     }
 
     @Test
@@ -95,6 +123,8 @@ class PckCommandTest {
                 "run F1-S2 --target reference --n 0",
                 "run F1-S2 --target reference --replicas 0",
                 "run F1-S2 --target reference --db oracle",
+                "controls --target reference --replicas 0",
+                "controls --target fineract --endpoint Deposit",
                 "run F1-S2",
                 "report",
             })

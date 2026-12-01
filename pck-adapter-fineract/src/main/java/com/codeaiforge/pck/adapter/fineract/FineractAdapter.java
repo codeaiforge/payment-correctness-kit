@@ -45,8 +45,8 @@ import java.util.Optional;
  *
  * <ul>
  *   <li>A target runs one endpoint, from {@link TargetConfig#properties()} {@code endpoint}: {@code repayment},
- *       {@code deposit} or {@code transfer} (ADR-0013), and creates {@code accounts} fresh accounts for it at start,
- *       one per trial (ADR-0014).
+ *       {@code deposit} or {@code transfer} (ADR-0013), and creates one fresh account per trial at start, {@code trials}
+ *       of them (ADR-0014).
  *   <li>Every request carries the intent id as its payment detail's {@code receiptNumber}, with {@code paymentTypeId}
  *       1 (ADR-0012). {@link KeyPolicy.NoKey} sends no {@code Idempotency-Key} header, so Fineract generates a key and
  *       treats the retry as new; any other policy sends its key, at most 50 characters, Fineract's column size.
@@ -107,7 +107,7 @@ public final class FineractAdapter implements TargetAdapter {
 
     /**
      * @param config needs {@code endpoint} ({@code repayment}, {@code deposit} or {@code transfer}) and {@code
-     *     accounts}, the number of trials the run will send, controls included
+     *     trials}, the number of operations the run will ask for, controls included
      */
     @Override
     public TargetHandle start(TargetConfig config) {
@@ -115,13 +115,13 @@ public final class FineractAdapter implements TargetAdapter {
         Endpoint chosen = Endpoint.named(property(config, "endpoint"));
         int accounts;
         try {
-            accounts = Integer.parseInt(property(config, "accounts"));
+            accounts = Integer.parseInt(property(config, "trials"));
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
-                    "accounts must be a number: " + config.properties().get("accounts"), e);
+                    "trials must be a number: " + config.properties().get("trials"), e);
         }
         if (accounts < 1) {
-            throw new IllegalArgumentException("accounts must be >= 1: " + accounts);
+            throw new IllegalArgumentException("trials must be >= 1: " + accounts);
         }
         this.endpoint = chosen;
         return FineractTarget.start(Map.of(chosen, accounts), LocalDate.now(clock));
@@ -254,7 +254,8 @@ public final class FineractAdapter implements TargetAdapter {
     private static String property(TargetConfig config, String name) {
         String value = config.properties().get(name);
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("the fineract target needs the property '" + name + "'");
+            throw new IllegalArgumentException("the fineract target needs '" + name + "'"
+                    + ("endpoint".equals(name) ? ": repayment, deposit or transfer (pck --endpoint)" : ""));
         }
         return value;
     }

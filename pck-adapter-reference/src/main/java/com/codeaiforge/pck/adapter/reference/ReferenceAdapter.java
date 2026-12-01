@@ -93,6 +93,11 @@ public final class ReferenceAdapter implements TargetAdapter {
     @Override
     public TargetHandle start(TargetConfig config) {
         EnvironmentGuard.requireNonProduction(config);
+        if (config.properties().containsKey("endpoint")) {
+            // One operation only (ADR-0001): accepting an endpoint would label a cell with something it never ran.
+            throw new IllegalArgumentException(
+                    "the reference target has one endpoint, POST /payments; drop --endpoint");
+        }
         return ReferenceTarget.start();
     }
 

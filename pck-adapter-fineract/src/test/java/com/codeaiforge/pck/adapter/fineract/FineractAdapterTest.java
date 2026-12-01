@@ -32,21 +32,20 @@ class FineractAdapterTest {
         assertThat(adapter.name()).isEqualTo("fineract");
         assertThatIllegalStateException()
                 .isThrownBy(() ->
-                        adapter.start(config(Environment.PRODUCTION, Map.of("endpoint", "deposit", "accounts", "1"))));
+                        adapter.start(config(Environment.PRODUCTION, Map.of("endpoint", "deposit", "trials", "1"))));
     }
 
     @Test
     void needsAnEndpointAndAnAccountCountBeforeStartingAnything() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> adapter.start(config(Environment.TEST, Map.of("accounts", "1"))))
-                .withMessageContaining("'endpoint'");
-        assertThatIllegalArgumentException()
-                .isThrownBy(() ->
-                        adapter.start(config(Environment.TEST, Map.of("endpoint", "withdrawal", "accounts", "1"))))
-                .withMessageContaining("repayment, deposit or transfer");
+                .isThrownBy(() -> adapter.start(config(Environment.TEST, Map.of("trials", "1"))))
+                .withMessageContaining("'endpoint': repayment, deposit or transfer");
         assertThatIllegalArgumentException()
                 .isThrownBy(
-                        () -> adapter.start(config(Environment.TEST, Map.of("endpoint", "deposit", "accounts", "0"))))
+                        () -> adapter.start(config(Environment.TEST, Map.of("endpoint", "withdrawal", "trials", "1"))))
+                .withMessageContaining("repayment, deposit or transfer");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> adapter.start(config(Environment.TEST, Map.of("endpoint", "deposit", "trials", "0"))))
                 .withMessageContaining(">= 1");
     }
 

@@ -63,7 +63,7 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Implemented (M1): the `reference` target, the controls, F1-S1 and F1-S2. Apache Fineract®, MariaDB and replicas arrive in M2.
+> Implemented: the `reference` and `fineract` targets on PostgreSQL with one replica, the controls, F1-S1 and F1-S2. MariaDB, replicas and F1-S4 to F1-S8 arrive with the rest of M2.
 
 Requirements: Java 21, Docker (for Testcontainers).
 
@@ -82,7 +82,11 @@ pck run F1-S2 --target reference --n 100
 pck report results/
 ```
 
-In M2 the same command runs the Fineract study's cells, for example `pck run F1-S2 --target fineract --db postgres --replicas 3 --n 3000`.
+A cell is named by its flags (ADR-0016): `--target`, `--db`, `--replicas`, and for Apache Fineract® `--endpoint` (`repayment`, `deposit` or `transfer`). For example, this runs the controls, then F1-S2, 3,000 trials each, on the cell `fineract-postgres-r1-repayment`:
+
+```bash
+pck run F1-S2 --target fineract --endpoint repayment --n 3000
+```
 
 `pck controls` prints one line per control and exits 0 if both pass, or 3 if either fails: the run is then void, and `pck run` runs no scenario after a failed control. After passing controls, `pck run` prints the scenario's verdict and exits 0 if it holds, or 4 if it is refuted (the scenario's event occurred in at least one trial). Usage errors exit 1; features not implemented yet exit 2. Results go to `--results` (default `results/`). `pck report <dir>` judges every result file again from the file alone and writes `<dir>/summary.md`, one table per cell and run; it only reads the result files.
 

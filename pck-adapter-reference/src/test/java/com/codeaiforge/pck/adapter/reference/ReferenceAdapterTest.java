@@ -5,6 +5,7 @@
 package com.codeaiforge.pck.adapter.reference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.codeaiforge.pck.core.model.IntentId;
@@ -32,6 +33,14 @@ class ReferenceAdapterTest {
         assertThat(ServiceLoader.load(TargetAdapter.class).stream()
                         .map(p -> p.type().getName()))
                 .containsExactly(ReferenceAdapter.class.getName());
+    }
+
+    @Test
+    void refusesAnEndpointBeforeStartingAnything() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(
+                        () -> adapter.start(new TargetConfig("reference", Environment.TEST, Map.of("endpoint", "x"))))
+                .withMessageContaining("drop --endpoint");
     }
 
     @Test

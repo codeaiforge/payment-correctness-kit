@@ -25,15 +25,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.concurrent.Callable;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ParameterException;
@@ -126,17 +130,28 @@ public final class PckCommand implements Runnable {
     static int runControlsThen(
             CommandSpec spec,
             TargetAdapter adapter,
+            CellOptions cellOptions,
             int n,
             Path results,
             Optional<Function<FaultInjector, Question>> question)
             throws IOException {
         Clock clock = Clock.systemUTC();
-        CellId cell = new CellId(adapter.name() + "-postgres-r1");
-        // ponytail: every M1 target is containers its adapter starts itself, so TEST. Attaching to a URL (M3) must
+        CellId cell = cellOptions.id(adapter.name());
+        // ponytail: every target so far is containers its adapter starts itself, so TEST. Attaching to a URL (M3) must
         // take the environment from a required flag, never a default.
-        TargetConfig config = new TargetConfig(adapter.name(), Environment.TEST, Map.of());
+        TargetConfig config =
+                new TargetConfig(adapter.name(), Environment.TEST, cellOptions.properties(n, question.isPresent()));
+        TargetHandle handle;
+        try {
+            handle = adapter.start(config);
+        } catch (IllegalArgumentException e) {
+            // The adapter refused its configuration before starting anything: a usage error, not a failed run.
+            adapter.close();
+            spec.commandLine().getErr().println(adapter.name() + ": " + e.getMessage());
+            return USAGE;
+        }
         try (adapter;
-                TargetHandle handle = adapter.start(config);
+                handle;
                 FaultProxy proxy = FaultProxy.start(handle.baseUri())) {
             TrialLoop loop = new TrialLoop(clock);
             TrialLoop.Target target = new TrialLoop.Target(adapter, handle, proxy.uri());
@@ -211,8 +226,8 @@ public final class PckCommand implements Runnable {
         @Spec
         CommandSpec spec;
 
-        @Option(names = "--target", required = true, description = "Target adapter name.")
-        String target;
+        @Mixin
+        CellOptions cell;
 
         @Option(names = "--n", defaultValue = "1", description = "Trials per control, >= 1.")
         int n;
@@ -225,7 +240,13 @@ public final class PckCommand implements Runnable {
             if (n < 1) {
                 throw new ParameterException(spec.commandLine(), "--n must be >= 1: " + n);
             }
-            return runControlsThen(spec, adapter(spec, target), n, results, Optional.empty());
+            cell.validate(spec);
+            TargetAdapter adapter = adapter(spec, cell.target);
+            if (!cell.implemented()) {
+                adapter.close();
+                return notImplemented(spec, "M2");
+            }
+            return runControlsThen(spec, adapter, cell, n, results, Optional.empty());
         }
     }
 
@@ -234,13 +255,14 @@ public final class PckCommand implements Runnable {
         MARIADB
     }
 
-    @Command(name = "run", exitCodeOnInvalidInput = USAGE, description = "Run one scenario against a target.")
-    static final class RunCommand implements Callable<Integer> {
-        @Spec
-        CommandSpec spec;
+    /**
+     * The flags that name a cell (ADR-0016): {@code <target>-<db>-r<replicas>}, plus {@code -<endpoint>} for a target
+     * that runs one of several endpoints (ADR-0013). Timeout and retry policy are not among them: they are fixed in the
+     * kit, so no cell can change them.
+     */
+    static final class CellOptions {
 
-        @Parameters(index = "0", paramLabel = "<scenario-id>", converter = ScenarioIdConverter.class)
-        ScenarioId scenario;
+        private static final Pattern ENDPOINT = Pattern.compile("[a-z][a-z0-9]*");
 
         @Option(names = "--target", required = true, description = "Target adapter name.")
         String target;
@@ -253,6 +275,56 @@ public final class PckCommand implements Runnable {
 
         @Option(names = "--replicas", defaultValue = "1", description = "Target replicas, >= 1.")
         int replicas;
+
+        @Option(
+                names = "--endpoint",
+                description = "The endpoint every trial uses, for targets with several (fineract: repayment, deposit,"
+                        + " transfer).")
+        String endpoint;
+
+        void validate(CommandSpec spec) {
+            if (replicas < 1) {
+                throw new ParameterException(spec.commandLine(), "--replicas must be >= 1: " + replicas);
+            }
+            if (endpoint != null && !ENDPOINT.matcher(endpoint).matches()) {
+                throw new ParameterException(spec.commandLine(), "--endpoint must be lower-case letters and digits");
+            }
+        }
+
+        /** MariaDB and replicas arrive in M2 (#16, #17). */
+        boolean implemented() {
+            return db == Db.POSTGRES && replicas == 1;
+        }
+
+        CellId id(String adapterName) {
+            return new CellId(adapterName + "-" + db.name().toLowerCase(Locale.ROOT) + "-r" + replicas
+                    + (endpoint == null ? "" : "-" + endpoint));
+        }
+
+        /**
+         * What the adapter is told: {@code trials}, how many operations the run will ask it for (both controls, then
+         * the scenario, {@code n} each), and {@code endpoint} if given. An adapter refuses what it cannot honour.
+         */
+        Map<String, String> properties(int n, boolean scenario) {
+            Map<String, String> p = new HashMap<>();
+            p.put("trials", Integer.toString(n * (2 + (scenario ? 1 : 0))));
+            if (endpoint != null) {
+                p.put("endpoint", endpoint);
+            }
+            return p;
+        }
+    }
+
+    @Command(name = "run", exitCodeOnInvalidInput = USAGE, description = "Run one scenario against a target.")
+    static final class RunCommand implements Callable<Integer> {
+        @Spec
+        CommandSpec spec;
+
+        @Parameters(index = "0", paramLabel = "<scenario-id>", converter = ScenarioIdConverter.class)
+        ScenarioId scenario;
+
+        @Mixin
+        CellOptions cell;
 
         @Option(names = "--n", defaultValue = "1", description = "Trials, >= 1; the controls run as many.")
         int n;
@@ -268,11 +340,9 @@ public final class PckCommand implements Runnable {
             if (n < 1) {
                 throw new ParameterException(spec.commandLine(), "--n must be >= 1: " + n);
             }
-            if (replicas < 1) {
-                throw new ParameterException(spec.commandLine(), "--replicas must be >= 1: " + replicas);
-            }
-            TargetAdapter adapter = adapter(spec, target);
-            if (db != Db.POSTGRES || replicas != 1) {
+            cell.validate(spec);
+            TargetAdapter adapter = adapter(spec, cell.target);
+            if (!cell.implemented()) {
                 adapter.close();
                 return notImplemented(spec, "M2");
             }
@@ -283,7 +353,7 @@ public final class PckCommand implements Runnable {
                 adapter.close();
                 return notImplemented(spec, "M1");
             }
-            return runControlsThen(spec, adapter, n, results, question);
+            return runControlsThen(spec, adapter, cell, n, results, question);
         }
     }
 

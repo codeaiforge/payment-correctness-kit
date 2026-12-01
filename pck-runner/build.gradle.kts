@@ -20,6 +20,7 @@ dependencies {
     runtimeOnly(libs.logback.classic)
     // Found by name through ServiceLoader (ADR-0009); never referenced at compile time.
     runtimeOnly(project(":pck-adapter-reference"))
+    runtimeOnly(project(":pck-adapter-fineract"))
     testImplementation(testFixtures(project(":pck-scenarios")))
 }
 
