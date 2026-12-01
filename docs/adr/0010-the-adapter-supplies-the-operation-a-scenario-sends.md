@@ -1,6 +1,6 @@
 # ADR-0010: The adapter supplies the operation a scenario sends
 
-- **Status**: Accepted
+- **Status**: Accepted; amended by ADR-0014 (an adapter may hand out a fresh account per operation)
 - **Date**: 2026-12-01
 - **Deciders**: Dimitris Sofianos (maintainer)
 - **Trace**: #5, M1; invariants 1 and 6

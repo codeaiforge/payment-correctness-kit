@@ -70,7 +70,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 | `pck-runner` | CLI (`pck`), run orchestration, seeds, raw CSV output | all above, picocli; adapters at runtime only (ADR-0009) |
 | `pck-report` | `summary.md`, intervals, figures | `pck-core` |
 | `pck-adapter-reference` | Adapter for `codeaiforge/java-payment-service` | `pck-core`, `pck-oracle`, Testcontainers, JDBC driver |
-| `pck-adapter-fineract` | Adapter for Apache Fineract® | `pck-core`, `pck-oracle`, Testcontainers, JDBC drivers |
+| `pck-adapter-fineract` | Adapter for Apache Fineract® (ADR-0011 to ADR-0014) | `pck-core`, `pck-oracle`, Testcontainers, JDBC drivers |
 | `pck-adapter-generic-rest` | YAML-configured REST adapter | `pck-core`, `pck-oracle`, Jackson YAML, JDBC drivers |
 | `pck-architecture-tests` | ArchUnit rules enforcing these boundaries (test-only, not published) | all modules (test scope) |
 
@@ -81,6 +81,8 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 3. `send(endpoint, Operation, KeyPolicy)` — submit one business operation to `endpoint`: the target's own base URI, or the fault proxy in front of it (ADR-0008); return the raw HTTP outcome.
 4. `oracle()` — read-only queries returning executions per `intent_id` and balances per account.
 5. `bypassIdempotency()` (optional) — enables seeded-defect mode.
+
+**The Fineract adapter** drives Apache Fineract® at the study's pinned commit, from images the study repository builds and `versions.lock` pins by digest (ADR-0011). One cell runs one of three endpoints, named in its id: loan repayment, savings deposit or account transfer (ADR-0013). Every request carries the intent id as its payment detail's `receiptNumber`, never as `externalId`, which Fineract keeps unique (ADR-0012). Each trial takes a fresh account from a pool created through the API when the target starts (ADR-0014). The adapter talks to Fineract only over HTTP and reads its ledger only through the oracle's read-only role; it never writes to Fineract's database.
 
 The runner finds an adapter by its `name()` through `ServiceLoader`; each adapter registers itself in `META-INF/services` (ADR-0009).
 
@@ -139,6 +141,7 @@ Each milestone ends with its version's tag, created by the maintainer once the m
 
 - ~~Does `java-payment-service` already have Testcontainers tests that can serve as the M1 skeleton?~~ Resolved in [ADR-0001](adr/0001-reference-operation-is-payment-creation.md): it has in-process Testcontainers tests, which the kit cannot reuse; the adapter runs the service's image instead.
 - How does each target expose a commit event (log line, database trigger, outbox row)? Reference target resolved in [ADR-0002](adr/0002-reference-commit-signal-reads-the-committed-row.md): the committed `payment` row, read on the oracle's connection. Apache Fineract®: decide in M2.
+- ~~Which HTTP client drives Apache Fineract®?~~ Resolved in the study (`PROTOCOL.md` §3, its issue #1): the kit's own JDK client, one request per attempt, so every status, timeout or failed connection is recorded as the server produced it.
 - Should F1-S5 run by default? It needs control of the target's purge job or clock.
 - Trademark search for "Payment Correctness Kit" in classes 9 and 42 before using the name in paid material.
 - The `generic-rest` YAML example in `README.md` has a balances query without a `currency` column, which the JDBC oracle requires. Add the column to the example, or let the YAML declare one currency for the target? Decide in M3, with the adapter.
