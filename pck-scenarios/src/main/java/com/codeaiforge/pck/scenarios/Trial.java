@@ -5,6 +5,7 @@
 package com.codeaiforge.pck.scenarios;
 
 import com.codeaiforge.pck.core.intent.AttemptGate;
+import com.codeaiforge.pck.core.model.AccountRef;
 import com.codeaiforge.pck.core.model.Attempt;
 import com.codeaiforge.pck.core.model.Intent;
 import com.codeaiforge.pck.core.model.IntentId;
@@ -20,7 +21,12 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Currency;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,20 +38,26 @@ import java.util.function.Predicate;
  * One trial's bookkeeping, shared by every scenario: the intent is logged before anything is sent (invariant 2),
  * attempts go only through the {@link AttemptGate}, and executions and drift come only from the ledger (invariant 1).
  *
- * <p>Drift is how far the operation's account moved beyond the one execution the intent log implies: zero when the
- * operation executed exactly once, minus the amount for each duplicate of a transfer, plus the amount if it never
- * executed. Trials run one at a time, so no other operation moves the account in between.
+ * <p>Drift is the sum over every account of |actual change − expected change| in the operation's currency, where the
+ * expected change is one execution of the logged intent: zero when it executed exactly once, twice the amount for each
+ * duplicate transfer (one debit and one credit too many), and twice the amount if it never executed. Trials run one at
+ * a time, so no other operation moves a balance in between.
+ *
+ * <p>Every attempt has the same client timeout, {@link #CLIENT_TIMEOUT}.
  */
 final class Trial {
+
+    /** The client timeout of every attempt, held constant across scenarios (PRODUCT.md §6, rule 8). */
+    static final Duration CLIENT_TIMEOUT = Duration.ofSeconds(5);
 
     private final TrialContext context;
     private final Intent intent;
     private final LedgerOracle oracle;
-    private final Money before;
+    private final Map<AccountRef, Money> before;
     private final AttemptGate gate;
     private final List<Attempt> attempts = new ArrayList<>();
 
-    private Trial(TrialContext context, Intent intent, LedgerOracle oracle, Money before) {
+    private Trial(TrialContext context, Intent intent, LedgerOracle oracle, Map<AccountRef, Money> before) {
         this.context = context;
         this.intent = intent;
         this.oracle = oracle;
@@ -53,16 +65,17 @@ final class Trial {
         this.gate = new AttemptGate(context.intentLog(), context.clock());
     }
 
-    /** Draws the intent id from the trial's seed, reads the account's balance, then logs the intent. */
+    /** Draws the intent id from the trial's seed, reads every balance, then logs the intent. */
     static Trial begin(TrialContext context, Function<IntentId, KeyPolicy> keyPolicy) {
         IntentId id = IntentId.random(context.random());
         Operation operation = context.adapter().operation(context.target(), id);
         if (operation.kind() != OperationKind.TRANSFER) {
-            // ponytail: drift's sign is defined for transfers only; other kinds arrive with the Fineract adapter (M2).
+            // ponytail: expected changes are defined for transfers only; other kinds arrive with the Fineract adapter
+            // (M2).
             throw new IllegalStateException("only TRANSFER operations are supported yet: " + operation.kind());
         }
         LedgerOracle oracle = context.adapter().oracle(context.target());
-        Money before = balance(oracle, operation);
+        Map<AccountRef, Money> before = oracle.balances();
         Intent intent =
                 new Intent(operation, keyPolicy.apply(id), context.clock().instant());
         context.intentLog().record(intent);
@@ -128,29 +141,52 @@ final class Trial {
                 attempts.stream().map(Attempt::sentAt).min(Instant::compareTo).orElseThrow();
         Duration toAnswer = Duration.between(firstSent, context.clock().instant());
         int executions = oracle.executions(List.of(intentId())).getOrDefault(intentId(), 0);
-        Money after = balance(oracle, intent.operation());
-        BigDecimal expectedChange = intent.operation().amount().amount().negate();
-        BigDecimal drift = after.amount().subtract(before.amount()).subtract(expectedChange);
+        Operation operation = intent.operation();
         return new TrialResult(
                 intentId(),
                 attempts,
                 executions,
-                new Money(drift, before.currency()),
+                new Money(
+                        drift(before, oracle.balances(), operation),
+                        operation.amount().currency()),
                 toAnswer.isNegative() ? Duration.ZERO : toAnswer,
                 context.seed());
     }
 
-    private static Money balance(LedgerOracle oracle, Operation operation) {
-        Money zero = new Money(BigDecimal.ZERO, operation.amount().currency());
-        Money balance = oracle.balances().getOrDefault(operation.account(), zero);
-        if (!balance.currency().equals(zero.currency())) {
-            throw new IllegalStateException("account " + operation.account().value() + " is in " + balance.currency()
-                    + ", the operation in " + zero.currency());
+    /** Σ over accounts of |actual change − expected change|, for one execution of {@code operation}. */
+    static BigDecimal drift(Map<AccountRef, Money> before, Map<AccountRef, Money> after, Operation operation) {
+        Currency currency = operation.amount().currency();
+        BigDecimal amount = operation.amount().amount();
+        Map<AccountRef, BigDecimal> expected = new HashMap<>();
+        expected.merge(operation.account(), amount.negate(), BigDecimal::add);
+        expected.merge(operation.counterparty().orElseThrow(), amount, BigDecimal::add);
+        Set<AccountRef> accounts = new HashSet<>(expected.keySet());
+        accounts.addAll(before.keySet());
+        accounts.addAll(after.keySet());
+        BigDecimal drift = BigDecimal.ZERO;
+        for (AccountRef account : accounts) {
+            Money was = before.get(account);
+            Money is = after.get(account);
+            Currency held = is != null ? is.currency() : was != null ? was.currency() : currency;
+            BigDecimal change = amountOf(is).subtract(amountOf(was));
+            if (!held.equals(currency)) {
+                if (change.signum() != 0) {
+                    throw new IllegalStateException("account " + account.value() + " in " + held + " moved during a "
+                            + currency + " operation; drift across currencies is undefined");
+                }
+                continue;
+            }
+            drift = drift.add(change.subtract(expected.getOrDefault(account, BigDecimal.ZERO))
+                    .abs());
         }
-        return balance;
+        return drift;
     }
 
-    /** Applies a control's rule to every trial: it passes only if every trial meets it. */
+    private static BigDecimal amountOf(Money balance) {
+        return balance == null ? BigDecimal.ZERO : balance.amount();
+    }
+
+    /** Applies a rule to every trial: it passes only if every trial meets it. */
     static Control.Result judge(ScenarioId id, List<TrialResult> trials, String rule, Predicate<TrialResult> meets) {
         if (trials.isEmpty()) {
             throw new IllegalArgumentException("a control needs at least one trial");

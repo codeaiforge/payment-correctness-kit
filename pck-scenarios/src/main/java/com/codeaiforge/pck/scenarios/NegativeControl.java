@@ -9,7 +9,6 @@ import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.Family;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
-import java.time.Duration;
 import java.util.List;
 
 /**
@@ -19,7 +18,6 @@ import java.util.List;
 public final class NegativeControl implements Control {
 
     static final ScenarioId ID = new ScenarioId("C0");
-    static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     @Override
     public ScenarioId id() {
@@ -39,7 +37,7 @@ public final class NegativeControl implements Control {
     @Override
     public TrialResult runTrial(TrialContext context) {
         Trial trial = Trial.begin(context, id -> new KeyPolicy.SameKey("pck-" + id.value()));
-        trial.send(TIMEOUT);
+        trial.send(Trial.CLIENT_TIMEOUT);
         return trial.end();
     }
 

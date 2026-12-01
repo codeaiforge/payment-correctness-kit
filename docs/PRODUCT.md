@@ -84,7 +84,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 
 The runner finds an adapter by its `name()` through `ServiceLoader`; each adapter registers itself in `META-INF/services` (ADR-0009).
 
-**Controls** (invariant 3): C0 passes only if every trial executed exactly once with zero drift; F1-S3 passes only if every trial shows a duplicate. Both run, each with the run's `--n` trials and their own result files, before any scenario; if either fails, the run is void (`pck` exits 3) and no scenario runs. A scenario then holds only if its event occurs in no trial (`pck` exits 4 otherwise). F1-S1 sends 10 concurrent attempts with one key per trial; its event is `executions > 1`.
+**Controls** (invariant 3): C0 passes only if every trial executed exactly once with zero drift; F1-S3 passes if at least one trial shows a duplicate, as the Fineract study's protocol pre-registers. Both run, each with the run's `--n` trials and their own result files, before any scenario; if either fails, the run is void (`pck` exits 3) and no scenario runs. A scenario then holds only if its event occurs in no trial (`pck` exits 4 otherwise). F1-S1 sends 50 concurrent attempts with one key per trial; its event is `executions > 1`.
 
 ## 6. Design rules
 
@@ -95,10 +95,11 @@ The runner finds an adapter by its `name()` through `ServiceLoader`; each adapte
 5. **Commit-triggered faults.** Faults fire on the system's commit event, never on a fixed delay.
 6. **No core changes for a new target.** A new system needs one adapter class or one YAML file.
 7. **Never production.** The kit refuses to run against a target that is not explicitly marked `TEST` or `STAGING`.
+8. **One client timeout.** Every attempt has a client timeout of 5 s.
 
 ## 7. Outputs
 
-- Raw: `results/<scenario>/<cell>/<run>.csv` — `intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`
+- Raw: `results/<scenario>/<cell>/<run>.csv` — `intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`. `drift` is Σ over accounts of |actual − expected balance change|, the expected change being one execution of the intent: a duplicate or a missed transfer of 1.00 is a drift of 2.00.
 - Summary: `results/summary.md` — per scenario: n, events, rate, 95% interval (Wilson, or rule-of-three upper bound for zero events), HTTP status distribution, verdict
 - Machine-readable: `results/summary.json`, for CI gates
 

@@ -17,18 +17,17 @@ import java.util.Objects;
 
 /**
  * F1-S3, the positive control: no key, the response lost after commit, then a retry. Without a key the retry is a new
- * operation to the target, so the ledger must show a duplicate in every trial; a trial without one means the oracle
- * or the fault cannot be trusted to see what the scenarios look for.
+ * operation to the target, so the ledger should show duplicates. It passes if at least one trial shows one; if none
+ * does, the oracle or the fault cannot be trusted to see what the scenarios look for, and every zero-duplicate result
+ * of the run is void.
  *
  * <p>The retry is sent only after the injector reports the commit (invariant 4). A trial whose commit is not
- * observed still retries and is judged by the ledger alone, where it shows no duplicate and fails the control.
+ * observed still retries and is judged by the ledger alone, where it shows no duplicate.
  */
 public final class PositiveControl implements Control {
 
     static final ScenarioId ID = new ScenarioId("F1-S3");
-    static final Duration LOST_ATTEMPT_TIMEOUT = Duration.ofSeconds(3);
     static final Duration COMMIT_TIMEOUT = Duration.ofSeconds(10);
-    static final Duration RETRY_TIMEOUT = Duration.ofSeconds(10);
 
     private final FaultInjector faults;
 
@@ -57,7 +56,7 @@ public final class PositiveControl implements Control {
         Trial trial = Trial.begin(context, id -> new KeyPolicy.NoKey());
         faults.arm(new Fault.LostResponseAfterCommit(), trial.intentId());
         try {
-            trial.send(LOST_ATTEMPT_TIMEOUT);
+            trial.send(Trial.CLIENT_TIMEOUT);
             faults.awaitTriggered(COMMIT_TIMEOUT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -65,12 +64,18 @@ public final class PositiveControl implements Control {
         } finally {
             faults.disarm();
         }
-        trial.send(RETRY_TIMEOUT);
+        trial.send(Trial.CLIENT_TIMEOUT);
         return trial.end();
     }
 
+    /** Passes if at least one trial shows a duplicate: then the oracle can see one on this target. */
     @Override
     public Result judge(List<TrialResult> trials) {
-        return Trial.judge(ID, trials, "show a duplicate", TrialResult::duplicate);
+        if (trials.isEmpty()) {
+            throw new IllegalArgumentException("a control needs at least one trial");
+        }
+        long duplicates = trials.stream().filter(TrialResult::duplicate).count();
+        String evidence = duplicates + "/" + trials.size() + " trials show a duplicate";
+        return new Result(ID, duplicates > 0, duplicates > 0 ? evidence : evidence + "; the oracle saw none");
     }
 }

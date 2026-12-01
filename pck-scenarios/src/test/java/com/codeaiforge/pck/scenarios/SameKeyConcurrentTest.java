@@ -38,7 +38,7 @@ class SameKeyConcurrentTest {
     }
 
     @Test
-    void isFoundByItsIdAndBuiltWithTenAttempts() {
+    void isFoundByItsId() {
         Question q = Question.find(new ScenarioId("F1-S1")).orElseThrow().apply(new InMemoryTarget().faults());
         assertThat(q.id().value()).isEqualTo("F1-S1");
         assertThat(Question.find(new ScenarioId("F1-S4"))).isEmpty();
@@ -69,7 +69,7 @@ class SameKeyConcurrentTest {
                         Verdict.Refuted.class,
                         r -> assertThat(r.summary())
                                 .startsWith("0/2 trials executed at most once; first exception: intent ")
-                                .contains("executions 5, drift -4.00 EUR"));
+                                .contains("executions 5, drift 8.00 EUR"));
     }
 
     @Test

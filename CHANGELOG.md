@@ -19,9 +19,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - `pck-oracle`: `JdbcCommitSignal`, which reports an intent committed once a read-only query sees its row (ADR-0002, ADR-0007).
 - `pck-adapter-reference`: runs `java-payment-service` and its dependencies from the images pinned in `versions.lock`; sends payments, reads executions and balances as a read-only database role, signals commits, and has a seeded-defect bypass (ADR-0001 to ADR-0007).
 - `versions.lock`: every container image the kit runs, pinned by digest, read through `VersionsLock` in `pck-core`.
-- `pck-scenarios`: the controls. C0 (negative) passes only if every trial executed exactly once with zero drift; F1-S3 (positive) passes only if every trial shows a duplicate after a response lost after commit (ADR-0010).
+- `pck-scenarios`: the controls. C0 (negative) passes only if every trial executed exactly once with zero drift; F1-S3 (positive) passes if at least one trial shows a duplicate after a response lost after commit (ADR-0010). Drift is Σ over accounts of |actual − expected balance change|; every attempt has a 5 s client timeout.
 - `pck-runner`: `pck controls --target <name> [--n] [--results]` starts the target behind the fault proxy, runs both controls and writes their results; it exits 3 if either fails, which voids the run. `pck run` runs the controls first. Adapters are found by name through `ServiceLoader` (ADR-0009). The CLI logs warnings only, to stderr.
-- `pck-scenarios`: F1-S1, the same key in 10 concurrent attempts; it holds only if no trial executed more than once. `pck run F1-S1` runs it after passing controls and exits 4 if it is refuted.
+- `pck-scenarios`: F1-S1, the same key in 50 concurrent attempts; it holds only if no trial executed more than once. `pck run F1-S1` runs it after passing controls and exits 4 if it is refuted.
 - Build: Gradle 9.9.3, Java 21; SLF4J 2.0.20, Logback 1.6.8, JUnit 6.1.3, AssertJ 3.27.7, ArchUnit 1.5.1, Testcontainers 2.0.5, PostgreSQL JDBC 42.7.15, MariaDB Connector/J 4.0.0, picocli 4.7.7, Jackson 2.23.0, Spotless 8.12.0 with palantir-java-format 2.103.0.
 
 ### Changed

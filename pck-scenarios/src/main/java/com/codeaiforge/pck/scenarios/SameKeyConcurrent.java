@@ -10,7 +10,6 @@ import com.codeaiforge.pck.core.scenario.Family;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.core.scenario.Verdict;
-import java.time.Duration;
 import java.util.List;
 
 /**
@@ -21,11 +20,9 @@ public final class SameKeyConcurrent implements Question {
 
     static final ScenarioId ID = new ScenarioId("F1-S1");
 
-    /** Attempts per trial when the runner builds the scenario. */
-    // ponytail: fixed; a --concurrency flag when a study needs another N.
-    static final int ATTEMPTS = 10;
-
-    static final Duration TIMEOUT = Duration.ofSeconds(10);
+    /** Attempts per trial when the runner builds the scenario: the concurrency level of the Fineract study's H1. */
+    // ponytail: fixed; a --concurrency flag when a study needs another level.
+    static final int ATTEMPTS = 50;
 
     private final int attempts;
 
@@ -55,7 +52,7 @@ public final class SameKeyConcurrent implements Question {
     @Override
     public TrialResult runTrial(TrialContext context) {
         Trial trial = Trial.begin(context, id -> new KeyPolicy.SameKey("pck-" + id.value()));
-        trial.sendConcurrently(attempts, TIMEOUT);
+        trial.sendConcurrently(attempts, Trial.CLIENT_TIMEOUT);
         return trial.end();
     }
 

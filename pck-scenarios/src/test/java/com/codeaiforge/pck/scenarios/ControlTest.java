@@ -78,7 +78,7 @@ class ControlTest {
         assertThat(result.passed()).isFalse();
         assertThat(result.evidence())
                 .startsWith("0/2 trials executed exactly once with zero drift; first exception: intent ")
-                .endsWith(", executions 2, drift -1.00 EUR, seed 0");
+                .endsWith(", executions 2, drift 2.00 EUR, seed 0");
     }
 
     @Test
@@ -92,7 +92,7 @@ class ControlTest {
         assertThat(first.attempts().get(0).outcome()).as("response lost").isInstanceOf(TimedOut.class);
         assertThat(first.attempts().get(1).outcome()).as("disarmed").isInstanceOf(HttpOutcome.class);
         assertThat(first.executions()).isEqualTo(2);
-        assertThat(first.drift().amount()).isEqualByComparingTo(new BigDecimal("-1.00"));
+        assertThat(first.drift().amount()).isEqualByComparingTo(new BigDecimal("2.00"));
 
         Control.Result result = new PositiveControl(target.faults()).judge(trials);
         assertThat(result.passed()).isTrue();
@@ -107,11 +107,24 @@ class ControlTest {
         assertThat(trials).allSatisfy(t -> assertThat(t.executions()).isEqualTo(1));
         Control.Result result = new PositiveControl(target.faults()).judge(trials);
         assertThat(result.passed()).isFalse();
-        assertThat(result.evidence()).startsWith("0/2 trials show a duplicate; first exception: intent ");
+        assertThat(result.evidence()).isEqualTo("0/2 trials show a duplicate; the oracle saw none");
     }
 
     @Test
-    void oneFailingTrialFailsTheControl() {
+    void positiveControlPassesWithOneDuplicateAmongItsTrials() {
+        InMemoryTarget honest = new InMemoryTarget();
+        List<TrialResult> trials = new ArrayList<>(run(new PositiveControl(honest.faults()), honest, 1));
+        InMemoryTarget deduplicating = new InMemoryTarget().dedupByReference();
+        // Another log: the same seeds draw the same intent ids.
+        trials.addAll(new ControlTest().run(new PositiveControl(deduplicating.faults()), deduplicating, 2));
+
+        Control.Result result = new PositiveControl(honest.faults()).judge(trials);
+        assertThat(result.passed()).isTrue();
+        assertThat(result.evidence()).isEqualTo("1/3 trials show a duplicate");
+    }
+
+    @Test
+    void oneFailingTrialFailsTheNegativeControl() {
         List<TrialResult> trials = new ArrayList<>(run(new NegativeControl(), new InMemoryTarget(), 2));
         // Another log: the same seeds draw the same intent ids.
         trials.addAll(new ControlTest().run(new NegativeControl(), new InMemoryTarget().executeTwice(), 1));
