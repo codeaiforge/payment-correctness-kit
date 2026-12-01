@@ -9,6 +9,12 @@ java {
     withSourcesJar()
 }
 
+tasks.named<Javadoc>("javadoc") {
+    // Contracts are stated on the types; per-member comments for records and @return-only getters add noise.
+    // Every other doclint group (broken references, HTML, syntax) stays on.
+    (options as StandardJavadocDocletOptions).addStringOption("Xdoclint:all,-missing", "-quiet")
+}
+
 publishing {
     publications {
         create<MavenPublication>("maven") {
