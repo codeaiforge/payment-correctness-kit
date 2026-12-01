@@ -14,6 +14,7 @@ import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.target.CommitSignal;
+import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.EnvironmentGuard;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
@@ -219,6 +220,12 @@ public final class FineractAdapter implements TargetAdapter {
     public CommitSignal commitSignal(TargetHandle target) {
         Endpoint e = endpoint();
         return new JdbcCommitSignal(own(target).readOnlyDataSource(), e.committedSql(), COMMIT_READ_INTERVAL);
+    }
+
+    /** Kills the replica that claimed an operation, before its outcome (ADR-0018). */
+    @Override
+    public Optional<CrashPoint> crashPoint(TargetHandle target) {
+        return Optional.of(new FineractCrashPoint(own(target)));
     }
 
     @Override

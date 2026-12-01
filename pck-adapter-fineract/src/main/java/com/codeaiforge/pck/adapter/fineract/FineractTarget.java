@@ -6,6 +6,7 @@ package com.codeaiforge.pck.adapter.fineract;
 
 import com.codeaiforge.pck.core.target.TargetHandle;
 import com.codeaiforge.pck.core.versions.VersionsLock;
+import com.github.dockerjava.api.DockerClient;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,17 +23,20 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.EnumMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Queue;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -195,6 +199,85 @@ final class FineractTarget implements TargetHandle {
                     + " account left: start the target with one account per trial");
         }
         return next;
+    }
+
+    /**
+     * Opens a connection with full rights on the tenant, for the crash point's lock alone (ADR-0018). The oracle never
+     * uses it.
+     */
+    Connection adminConnection() throws SQLException {
+        return DriverManager.getConnection(tenantJdbcUrl(postgres), postgres.getUsername(), postgres.getPassword());
+    }
+
+    /** @return every replica's container id, in replica order */
+    List<String> replicaIds() {
+        return replicas.stream().map(GenericContainer::getContainerId).toList();
+    }
+
+    /**
+     * @param address a database client's address on the target's network
+     * @return the replica at that address
+     */
+    Optional<GenericContainer<?>> replicaAt(String address) {
+        return replicas.stream()
+                .filter(r -> DockerClientFactory.instance()
+                        .client()
+                        .inspectContainerCmd(r.getContainerId())
+                        .exec()
+                        .getNetworkSettings()
+                        .getNetworks()
+                        .values()
+                        .stream()
+                        .anyMatch(n -> address.equals(n.getIpAddress())))
+                .findFirst();
+    }
+
+    /**
+     * Kills a replica with SIGKILL, starts the same container again, and returns once HAProxy reports it up.
+     *
+     * @param replica one of this target's replicas
+     */
+    void killAndRestart(GenericContainer<?> replica) {
+        String id = replica.getContainerId();
+        String name = replica.getNetworkAliases().stream()
+                .filter(a -> a.startsWith("fineract-"))
+                .findFirst()
+                .orElseThrow();
+        DockerClient docker = DockerClientFactory.instance().client();
+        docker.killContainerCmd(id).withSignal("SIGKILL").exec();
+        awaitReplica(name, false);
+        docker.startContainerCmd(id).exec();
+        awaitReplica(name, true);
+    }
+
+    // HAProxy checks every second; a restarted Fineract needs up to a few minutes on a busy machine.
+    private void awaitReplica(String name, boolean up) {
+        long deadline = System.nanoTime() + Duration.ofMinutes(5).toNanos();
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            while (System.nanoTime() < deadline) {
+                String csv = http.send(HttpRequest.newBuilder(statsUri()).build(), HttpResponse.BodyHandlers.ofString())
+                        .body();
+                List<String> header = Arrays.asList(
+                        csv.lines().findFirst().orElseThrow().replace("# ", "").split(","));
+                int svname = header.indexOf("svname");
+                int status = header.indexOf("status");
+                boolean isUp = csv.lines()
+                        .map(l -> l.split(","))
+                        .filter(f -> f.length > status && f[svname].equals(name))
+                        .anyMatch(f -> f[status].startsWith("UP"));
+                if (isUp == up) {
+                    return;
+                }
+                // ponytail: polls HAProxy's health view, which checks every second; no fault depends on this wait.
+                Thread.sleep(500);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("could not read HAProxy's statistics: " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while waiting for " + name, e);
+        }
+        throw new IllegalStateException(name + " did not become " + (up ? "up" : "down") + " within 5 minutes");
     }
 
     /** Connects as a role that may only read, so the database refuses writes whatever the driver does. */
@@ -390,9 +473,13 @@ final class FineractTarget implements TargetHandle {
     }
 
     // Round robin over every replica. Server timeouts are far beyond the client's 5 s, so HAProxy never answers in
-    // Fineract's place; it retries only connections that failed before the request was sent (its default).
+    // Fineract's place; it retries only connections that failed before the request was sent (its default). Names are
+    // re-resolved through Docker's DNS, so a restarted replica is found at whatever address it gets (ADR-0018).
     static String haproxyConfig(int replicaCount) {
         StringBuilder cfg = new StringBuilder("""
+                resolvers docker
+                  nameserver dns 127.0.0.11:53
+                  hold valid 1s
                 defaults
                   mode http
                   timeout connect 5s
@@ -410,7 +497,7 @@ final class FineractTarget implements TargetHandle {
                     .append(i)
                     .append(" fineract-")
                     .append(i)
-                    .append(":8080 check\n");
+                    .append(":8080 check inter 1s resolvers docker init-addr none\n");
         }
         return cfg.append("""
                 listen stats

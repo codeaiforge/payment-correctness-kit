@@ -126,11 +126,15 @@ class ToxiproxyFaultInjectorIT {
     }
 
     @Test
-    void refusesASecondFaultAndFaultsNotYetBuilt() {
+    void refusesASecondFaultAndFaultsThatAreNotItsOwn() {
         injector.arm(new Fault.NoFault(), INTENT);
         assertThatIllegalStateException().isThrownBy(() -> injector.arm(new Fault.NoFault(), INTENT));
         injector.disarm();
         assertThatThrownBy(() -> injector.arm(new Fault.KillProcessAfterClaim(), INTENT))
+                .as("a process kill is the target's crash point")
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("CrashPoint (ADR-0018)");
+        assertThatThrownBy(() -> injector.arm(new Fault.DelayBeyondTimeout(Duration.ofSeconds(1)), INTENT))
                 .isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("M2");
         assertThatIllegalStateException().isThrownBy(() -> injector.awaitTriggered(Duration.ZERO));

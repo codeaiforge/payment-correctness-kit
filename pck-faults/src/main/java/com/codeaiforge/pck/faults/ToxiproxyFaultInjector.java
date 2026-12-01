@@ -20,8 +20,9 @@ import java.util.Objects;
  * out. Whether the target committed is then decided by its {@link CommitSignal} in {@link #awaitTriggered}, never by
  * a fixed delay or {@code Thread.sleep} (invariant 4, ADR-0002).
  *
- * <p>{@link Fault.DelayBeyondTimeout} and {@link Fault.KillProcessAfterClaim} are not implemented before a scenario
- * needs them (M2). One injector serves one trial at a time.
+ * <p>{@link Fault.DelayBeyondTimeout} is not implemented before a scenario needs it. {@link Fault.KillProcessAfterClaim}
+ * is not a network fault: the target's {@code CrashPoint} kills its process (ADR-0018). One injector serves one trial
+ * at a time.
  */
 public final class ToxiproxyFaultInjector implements FaultInjector {
 
@@ -53,7 +54,8 @@ public final class ToxiproxyFaultInjector implements FaultInjector {
             case Fault.LostResponseAfterCommit f ->
                 io(() -> proxy.proxy().toxics().timeout(TOXIC, ToxicDirection.DOWNSTREAM, 0));
             case Fault.DelayBeyondTimeout f -> throw new UnsupportedOperationException("Implemented in M2: " + f);
-            case Fault.KillProcessAfterClaim f -> throw new UnsupportedOperationException("Implemented in M2: " + f);
+            case Fault.KillProcessAfterClaim f ->
+                throw new UnsupportedOperationException("a process kill is the target's CrashPoint (ADR-0018): " + f);
         }
         this.armed = fault;
         this.target = target;

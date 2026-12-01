@@ -81,6 +81,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 3. `send(endpoint, Operation, KeyPolicy)` — submit one business operation to `endpoint`: the target's own base URI, or the fault proxy in front of it (ADR-0008); return the raw HTTP outcome.
 4. `oracle()` — read-only queries returning executions per `intent_id` and balances per account.
 5. `bypassIdempotency()` (optional) — enables seeded-defect mode.
+6. `crashPoint()` (optional) — kills the process that claimed an operation, before its outcome, inside a window the target holds open, then restarts it (ADR-0018).
 
 **The Fineract adapter** drives Apache Fineract® at the study's pinned commit, from images the study repository builds and `versions.lock` pins by digest (ADR-0011). One cell runs one of three endpoints, named in its id: loan repayment, savings deposit or account transfer (ADR-0013). Every request carries the intent id as its payment detail's `receiptNumber`, never as `externalId`, which Fineract keeps unique (ADR-0012). Each trial takes a fresh account from a pool created through the API when the target starts (ADR-0014). One or three Fineract replicas share the database behind HAProxy round robin, HAProxy included at one replica too (ADR-0017). The adapter talks to Fineract only over HTTP and reads its ledger only through the oracle's read-only role; it never writes to Fineract's database.
 

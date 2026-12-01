@@ -52,6 +52,11 @@ public interface TargetAdapter extends AutoCloseable {
     /** @return the target's commit signal, used by fault triggers */
     CommitSignal commitSignal(TargetHandle target);
 
+    /** @return the target's crash point, if it can kill its process between a claim and its outcome (ADR-0018) */
+    default Optional<CrashPoint> crashPoint(TargetHandle target) {
+        return Optional.empty();
+    }
+
     /** @return a switch for seeded-defect mode, if the target supports one */
     default Optional<IdempotencyBypass> idempotencyBypass() {
         return Optional.empty();
