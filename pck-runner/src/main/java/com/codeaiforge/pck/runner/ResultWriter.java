@@ -29,7 +29,8 @@ import java.util.stream.Collectors;
  *
  * <p>Columns: {@code intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed}. {@code statuses}
  * lists each attempt's outcome in order, separated by {@code ;}: the HTTP status, {@code timeout} or {@code
- * connection-failed}. {@code drift} is the amount and its currency, for example {@code 0.00 EUR}.
+ * connection-failed}. {@code drift} is the amount and its currency, for example {@code 0.00 EUR}. {@code
+ * time_to_answer_ms} is empty when no definitive answer arrived in time.
  */
 public final class ResultWriter implements AutoCloseable {
 
@@ -85,7 +86,7 @@ public final class ResultWriter implements AutoCloseable {
                 r.attempts().stream().map(ResultWriter::status).collect(Collectors.joining(";")),
                 Integer.toString(r.executions()),
                 r.drift().amount().toPlainString() + " " + r.drift().currency().getCurrencyCode(),
-                Long.toString(r.timeToDefinitiveAnswer().toMillis()),
+                r.timeToDefinitiveAnswer().map(d -> Long.toString(d.toMillis())).orElse(""),
                 Long.toString(r.seed())));
     }
 

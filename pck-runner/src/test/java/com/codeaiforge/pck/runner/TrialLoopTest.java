@@ -109,7 +109,8 @@ class TrialLoopTest {
                     ? new AttemptGate(ctx.intentLog(), ctx.clock())
                             .permit(id, 1, () -> new HttpOutcome(201, Duration.ZERO))
                     : new Attempt(id, 1, ctx.clock().instant(), new HttpOutcome(201, Duration.ZERO));
-            return new TrialResult(id, List.of(attempt), 1, ZERO, Duration.ofMillis(15), reportedSeed.applyAsLong(ctx));
+            return new TrialResult(
+                    id, List.of(attempt), 1, ZERO, Optional.of(Duration.ofMillis(15)), reportedSeed.applyAsLong(ctx));
         }
     }
 
@@ -205,7 +206,7 @@ class TrialLoopTest {
                             new Attempt(id, 3, Instant.EPOCH, new HttpOutcome(201, Duration.ofMillis(9)))),
                     2,
                     new Money(new BigDecimal("-1.00"), Currency.getInstance("EUR")),
-                    Duration.ofMillis(3456),
+                    Optional.of(Duration.ofMillis(3456)),
                     -42L));
             file = out.file();
         }
@@ -213,6 +214,24 @@ class TrialLoopTest {
                 .containsExactly(
                         ResultWriter.HEADER,
                         "00000000-0000-4000-8000-000000000001,3,timeout;connection-failed;201,2,-1.00 EUR,3456,-42");
+    }
+
+    @Test
+    void noDefinitiveAnswerLeavesTheTimeEmpty() throws IOException {
+        IntentId id = new IntentId(UUID.fromString("00000000-0000-4000-8000-000000000002"));
+        Path file;
+        try (ResultWriter out = ResultWriter.create(results, SCENARIO, CELL, "unanswered")) {
+            out.write(new TrialResult(
+                    id,
+                    List.of(new Attempt(id, 1, Instant.EPOCH, new TimedOut(Duration.ofSeconds(5)))),
+                    1,
+                    new Money(new BigDecimal("0.00"), Currency.getInstance("EUR")),
+                    Optional.empty(),
+                    7L));
+            file = out.file();
+        }
+        assertThat(Files.readAllLines(file).get(1))
+                .isEqualTo("00000000-0000-4000-8000-000000000002,1,timeout,1,0.00 EUR,,7");
     }
 
     @Test

@@ -9,9 +9,7 @@ import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.Family;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
-import com.codeaiforge.pck.faults.Fault;
 import com.codeaiforge.pck.faults.FaultInjector;
-import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 
@@ -21,13 +19,12 @@ import java.util.Objects;
  * does, the oracle or the fault cannot be trusted to see what the scenarios look for, and every zero-duplicate result
  * of the run is void.
  *
- * <p>The retry is sent only after the injector reports the commit (invariant 4). A trial whose commit is not
- * observed still retries and is judged by the ledger alone, where it shows no duplicate.
+ * <p>Retries follow the trial's retry policy and start only once the injector reports the commit or gave up waiting
+ * (invariant 4). A trial whose commit is not observed is judged by the ledger alone, where it shows no duplicate.
  */
 public final class PositiveControl implements Control {
 
     static final ScenarioId ID = new ScenarioId("F1-S3");
-    static final Duration COMMIT_TIMEOUT = Duration.ofSeconds(10);
 
     private final FaultInjector faults;
 
@@ -54,17 +51,8 @@ public final class PositiveControl implements Control {
     @Override
     public TrialResult runTrial(TrialContext context) {
         Trial trial = Trial.begin(context, id -> new KeyPolicy.NoKey());
-        faults.arm(new Fault.LostResponseAfterCommit(), trial.intentId());
-        try {
-            trial.send(Trial.CLIENT_TIMEOUT);
-            faults.awaitTriggered(COMMIT_TIMEOUT);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("interrupted while waiting for the commit", e);
-        } finally {
-            faults.disarm();
-        }
-        trial.send(Trial.CLIENT_TIMEOUT);
+        trial.sendWithResponseLost(faults);
+        trial.retryUntilDefinitive();
         return trial.end();
     }
 

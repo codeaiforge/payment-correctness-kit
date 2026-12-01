@@ -78,7 +78,7 @@ class ControlTest {
         assertThat(result.passed()).isFalse();
         assertThat(result.evidence())
                 .startsWith("0/2 trials executed exactly once with zero drift; first exception: intent ")
-                .endsWith(", executions 2, drift 2.00 EUR, seed 0");
+                .endsWith(", executions 2, drift 2.00 EUR, answer 0 ms, seed 0");
     }
 
     @Test

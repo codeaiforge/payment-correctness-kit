@@ -47,6 +47,7 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     private boolean executeTwice;
     private boolean dedupByReference;
     private boolean ignoreKeys;
+    private int status = 201;
 
     /** Defect: every request that executes is booked twice, with or without a key. */
     public synchronized InMemoryTarget executeTwice() {
@@ -63,6 +64,12 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     /** Defect: keys are not checked, as with idempotency switched off. */
     public synchronized InMemoryTarget ignoreKeys() {
         ignoreKeys = true;
+        return this;
+    }
+
+    /** Answers every response that is not dropped with {@code status}, whatever happened in the ledger. */
+    public synchronized InMemoryTarget respondWith(int status) {
+        this.status = status;
         return this;
     }
 
@@ -134,7 +141,7 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
         }
         return dropResponses
                 ? new AttemptOutcome.TimedOut(timeout)
-                : new AttemptOutcome.HttpOutcome(201, Duration.ZERO);
+                : new AttemptOutcome.HttpOutcome(status, Duration.ZERO);
     }
 
     @Override

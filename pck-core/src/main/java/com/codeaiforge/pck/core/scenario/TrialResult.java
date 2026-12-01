@@ -10,6 +10,7 @@ import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.Money;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The result of one trial. {@code executions} comes from the ledger, never from the attempts' outcomes.
@@ -18,7 +19,9 @@ import java.util.List;
  * @param attempts the attempts sent, in order
  * @param executions how many times the ledger shows the intent executed
  * @param drift ledger balance difference from what the intent log implies
- * @param timeToDefinitiveAnswer from the first attempt until the client had a definitive answer
+ * @param timeToDefinitiveAnswer from the first attempt until the first {@linkplain
+ *     com.codeaiforge.pck.core.model.AttemptOutcome#definitive() definitive} response arrived; empty if none arrived
+ *     within {@link #ANSWER_WITHIN}
  * @param seed the trial's seed
  */
 public record TrialResult(
@@ -26,13 +29,22 @@ public record TrialResult(
         List<Attempt> attempts,
         int executions,
         Money drift,
-        Duration timeToDefinitiveAnswer,
+        Optional<Duration> timeToDefinitiveAnswer,
         long seed) {
+
+    /** How long the client waits at most for a definitive answer, counted from its first attempt. */
+    public static final Duration ANSWER_WITHIN = Duration.ofSeconds(60);
 
     public TrialResult {
         if (intentId == null || attempts == null || drift == null || timeToDefinitiveAnswer == null) {
             throw new IllegalArgumentException("trial result fields must not be null");
         }
+        timeToDefinitiveAnswer.ifPresent(d -> {
+            if (d.isNegative() || d.compareTo(ANSWER_WITHIN) > 0) {
+                throw new IllegalArgumentException(
+                        "time to a definitive answer outside 0.." + ANSWER_WITHIN + ": " + d);
+            }
+        });
         if (executions < 0) {
             throw new IllegalArgumentException("executions must be >= 0: " + executions);
         }

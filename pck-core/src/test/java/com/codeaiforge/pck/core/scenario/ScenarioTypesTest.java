@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Currency;
 import java.util.List;
+import java.util.Optional;
 import java.util.SplittableRandom;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,7 @@ class ScenarioTypesTest {
         List<Attempt> attempts = java.util.Arrays.stream(outcomes)
                 .map(ScenarioTypesTest::attempt)
                 .toList();
-        return new TrialResult(ID, attempts, executions, ZERO, Duration.ZERO, 7L);
+        return new TrialResult(ID, attempts, executions, ZERO, Optional.of(Duration.ZERO), 7L);
     }
 
     @Test
@@ -64,7 +65,8 @@ class ScenarioTypesTest {
     @Test
     void trialResultValidation() {
         assertThatIllegalArgumentException().isThrownBy(() -> result(-1));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TrialResult(ID, null, 0, ZERO, Duration.ZERO, 0));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new TrialResult(ID, null, 0, ZERO, Optional.of(Duration.ZERO), 0));
     }
 
     @Test

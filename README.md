@@ -63,7 +63,7 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Against the reference system, `pck controls` and `pck run` for the controls and F1-S1 work now; F1-S2 and `pck report` arrive with the rest of M1, and Fineract in M2.
+> Against the reference system, `pck controls` and `pck run` for the controls, F1-S1 and F1-S2 work now; `pck report` arrives with the rest of M1, and Fineract in M2.
 
 Requirements: Java 21, Docker (for Testcontainers).
 

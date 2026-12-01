@@ -5,6 +5,7 @@
 package com.codeaiforge.pck.core.model;
 
 import java.time.Duration;
+import java.util.Set;
 
 /**
  * What the client observed for one attempt. Response bodies are deliberately not kept: they may contain account
@@ -12,6 +13,17 @@ import java.time.Duration;
  */
 public sealed interface AttemptOutcome
         permits AttemptOutcome.HttpOutcome, AttemptOutcome.TimedOut, AttemptOutcome.ConnectionFailed {
+
+    /**
+     * Whether the client can tell from this outcome whether its intent succeeded or failed: a 2xx, or a 4xx other than
+     * 408 (timeout), 425 (still in progress) and 429 (rate limited), which ask the client to try again. A timeout, a
+     * failed connection and a 5xx leave the outcome unknown. This describes what the client knows, never what the
+     * ledger holds (invariant 1).
+     */
+    default boolean definitive() {
+        return this instanceof HttpOutcome h
+                && (h.successful() || (h.status() >= 400 && h.status() < 500 && !RETRY_LATER.contains(h.status())));
+    }
 
     /**
      * An HTTP response arrived.
@@ -56,6 +68,9 @@ public sealed interface AttemptOutcome
             }
         }
     }
+
+    /** 4xx statuses that ask the client to try again rather than state an outcome. */
+    Set<Integer> RETRY_LATER = Set.of(408, 425, 429);
 
     private static void requireNonNegative(Duration d) {
         if (d == null || d.isNegative()) {

@@ -1,0 +1,2 @@
+intent_id,attempts,statuses,executions,drift,time_to_answer_ms,seed
+214a6789-aa6a-4146-994a-fa707c6a16bd,2,timeout;201,2,2.00 EUR,5084,6586241021708864110

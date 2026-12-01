@@ -19,6 +19,7 @@ import java.util.SplittableRandom;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ModelValidationTest {
@@ -137,5 +138,20 @@ class ModelValidationTest {
         assertThatIllegalArgumentException().isThrownBy(() -> new TimedOut(null));
         assertThat(new ConnectionFailed("reset").reason()).isEqualTo("reset");
         assertThatIllegalArgumentException().isThrownBy(() -> new ConnectionFailed(""));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "200, true", "201, true", "400, true", "409, true", "422, true",
+        "408, false", "425, false", "429, false", "500, false", "503, false"
+    })
+    void definitiveAnswersAre2xxAnd4xxThatDoNotAskToRetry(int status, boolean definitive) {
+        assertThat(new HttpOutcome(status, Duration.ZERO).definitive()).isEqualTo(definitive);
+    }
+
+    @Test
+    void timeoutsAndFailedConnectionsAreNotDefinitive() {
+        assertThat(new TimedOut(Duration.ofSeconds(5)).definitive()).isFalse();
+        assertThat(new ConnectionFailed("ConnectException").definitive()).isFalse();
     }
 }
