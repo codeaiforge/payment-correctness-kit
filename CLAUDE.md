@@ -70,6 +70,7 @@ Adapters never import from other adapters or from core internals (`..internal..`
 - Every commit is signed off (`git commit -s`).
 - Every commit you author carries the trailers `AI-Assisted: true` and `AI-Tool: claude-code`.
 - One logical change per commit. Update `CHANGELOG.md` under `[Unreleased]` for user-visible changes.
+- Never create, move or push a tag, and never publish a release: the maintainer does (CONTRIBUTING.md, Releases). You may prepare the release commit.
 - Changes to `pck-oracle`, the statistics code, the controls or the environment guard are **high risk**: say so in the PR description and request human review. Never merge them yourself.
 
 ## Documentation

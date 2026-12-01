@@ -2,7 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.0`, M2 as `0.2.0`, M3 as `0.3.0`, M4 as `1.0.0`. Until its tag exists, a milestone's changes stay under [Unreleased].
+
 ## [Unreleased]
+
+Becomes `0.1.0` (M1) when the maintainer tags it.
 
 ### Added
 

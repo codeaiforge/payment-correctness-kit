@@ -38,6 +38,16 @@ You remain responsible for every line: understand it, test it, and sign it off.
 4. Run `./gradlew check` locally. It must pass, including the controls against the `reference` target.
 5. Open a pull request using the template and fill in every section.
 
+## Releases
+
+Each milestone in `docs/PRODUCT.md` §10 is one version: M1 `v0.1.0`, M2 `v0.2.0`, M3 `v0.3.0`, M4 `v1.0.0`. Studies pin the kit by its tag, so a tag is permanent: it is never moved or deleted, and a mistake gets a new patch version.
+
+1. Every issue of the milestone is closed and CI is green on `main`.
+2. A release commit on `main`, `chore(release): <version>`: the version in `build-logic/src/main/kotlin/pck.java-conventions.gradle.kts` loses `-SNAPSHOT`, and `CHANGELOG.md` renames `[Unreleased]` to `[<version>] - <date>` and opens a new, empty `[Unreleased]`. Anyone may prepare it, Claude Code included.
+3. CI is green on the release commit.
+4. The maintainer creates a signed, annotated tag `v<version>` on that commit (`git tag -s v0.1.0 -m "v0.1.0"`), pushes it, publishes a GitHub release from it with the version's CHANGELOG section, and closes the milestone. Only the maintainer creates tags and releases.
+5. The next commit, `chore(release): start <next>-SNAPSHOT`, sets the next milestone's version with `-SNAPSHOT`.
+
 ## Proposing a scenario
 
 A scenario proposal must include:
