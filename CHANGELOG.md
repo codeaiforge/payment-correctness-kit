@@ -6,7 +6,9 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 
 ## [Unreleased]
 
-Becomes `0.1.0` (M1) when the maintainer tags it.
+## [0.1.0] - 2026-12-01
+
+M1: controls on the reference system.
 
 ### Added
 
