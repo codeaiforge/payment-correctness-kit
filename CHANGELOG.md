@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Repository scaffolding: README, licence, NOTICE, contribution and security policies, product specification, Claude Code guidelines.
 - `pck-core`: domain model, intent log and attempt gate, target adapter contract, environment guard, seed derivation, Wilson and rule-of-three statistics, read-only SQL check.
-- `pck-faults`: fault model and fault injector contract (Toxiproxy injector stubbed until M1).
+- `pck-faults`: fault model; `FaultProxy`, one Toxiproxy in front of any target; `ToxiproxyFaultInjector` drops responses for `LostResponseAfterCommit` and reports the fault triggered once the commit signal sees the commit (ADR-0008).
 - `pck-oracle`: read-only JDBC ledger oracle, each query in a read-only transaction.
 - `pck-scenarios`: F1 scenario catalogue (C0, F1-S1 to F1-S8) with C0 and F1-S3 as controls.
 - `pck-report`: Markdown summary renderer.
@@ -18,5 +18,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - CI: build and DCO workflows; Dependabot for Gradle and GitHub Actions.
 - `pck-oracle`: `JdbcCommitSignal`, which reports an intent committed once a read-only query sees its row (ADR-0002, ADR-0007).
 - `pck-adapter-reference`: runs `java-payment-service` and its dependencies from the images pinned in `versions.lock`; sends payments, reads executions and balances as a read-only database role, signals commits, and has a seeded-defect bypass (ADR-0001 to ADR-0007).
-- `versions.lock`: every container image the kit runs, pinned by digest.
+- `versions.lock`: every container image the kit runs, pinned by digest, read through `VersionsLock` in `pck-core`.
 - Build: Gradle 9.9.3, Java 21; SLF4J 2.0.20, Logback 1.6.8, JUnit 6.1.3, AssertJ 3.27.7, ArchUnit 1.5.1, Testcontainers 2.0.5, PostgreSQL JDBC 42.7.15, MariaDB Connector/J 4.0.0, picocli 4.7.7, Jackson 2.23.0, Spotless 8.12.0 with palantir-java-format 2.103.0.
+
+### Changed
+
+- `TargetAdapter.send` takes the endpoint to send to, so attempts can go through the fault proxy (ADR-0008).

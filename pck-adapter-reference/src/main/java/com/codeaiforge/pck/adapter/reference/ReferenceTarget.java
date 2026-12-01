@@ -5,9 +5,7 @@
 package com.codeaiforge.pck.adapter.reference;
 
 import com.codeaiforge.pck.core.target.TargetHandle;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
+import com.codeaiforge.pck.core.versions.VersionsLock;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.sql.Connection;
@@ -16,7 +14,6 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Properties;
 import javax.sql.DataSource;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.containers.GenericContainer;
@@ -61,28 +58,27 @@ final class ReferenceTarget implements TargetHandle {
     }
 
     static ReferenceTarget start() {
-        Properties images = versionsLock();
         // Credentials are made per run and never leave this process and its containers.
         SecureRandom secrets = new SecureRandom();
         String jwtSecret = hex(secrets, 32);
         String oraclePassword = hex(secrets, 16);
 
         Network network = Network.newNetwork();
-        PostgreSQLContainer postgres = new PostgreSQLContainer(image(images, "postgres", "postgres"))
+        PostgreSQLContainer postgres = new PostgreSQLContainer(image("postgres", "postgres"))
                 .withNetwork(network)
                 .withNetworkAliases("postgres")
                 .withDatabaseName("payments");
-        KafkaContainer kafka = new KafkaContainer(image(images, "kafka", "apache/kafka"))
+        KafkaContainer kafka = new KafkaContainer(image("kafka", "apache/kafka"))
                 .withNetwork(network)
                 .withNetworkAliases("kafka")
                 .withListener("kafka:19092");
-        GenericContainer<?> registry = new GenericContainer<>(image(images, "schema-registry", null))
+        GenericContainer<?> registry = new GenericContainer<>(image("schema-registry", null))
                 .withNetwork(network)
                 .withNetworkAliases("schema-registry")
                 .withEnv("APICURIO_RULES_GLOBAL_COMPATIBILITY", "FULL_TRANSITIVE")
                 .withExposedPorts(8080)
                 .waitingFor(Wait.forHttp("/apis/registry/v3/system/info"));
-        GenericContainer<?> accountSystem = new GenericContainer<>(image(images, "wiremock", null))
+        GenericContainer<?> accountSystem = new GenericContainer<>(image("wiremock", null))
                 .withNetwork(network)
                 .withNetworkAliases("account-system")
                 .withCopyToContainer(
@@ -91,7 +87,7 @@ final class ReferenceTarget implements TargetHandle {
                 .withExposedPorts(8080)
                 .waitingFor(Wait.forHttp("/__admin/mappings"));
         String externalSystems = "http://account-system:8080";
-        GenericContainer<?> service = new GenericContainer<>(image(images, "java-payment-service", null))
+        GenericContainer<?> service = new GenericContainer<>(image("java-payment-service", null))
                 .withNetwork(network)
                 .withEnv("SPRING_PROFILES_ACTIVE", "local")
                 .withEnv("PAYMENT_SECURITY_LOCALJWTSECRET", jwtSecret)
@@ -174,25 +170,8 @@ final class ReferenceTarget implements TargetHandle {
         network.close();
     }
 
-    private static Properties versionsLock() {
-        Properties p = new Properties();
-        try (InputStream in = ReferenceTarget.class.getResourceAsStream("/versions.lock")) {
-            if (in == null) {
-                throw new IllegalStateException("versions.lock is missing from the classpath");
-            }
-            p.load(in);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return p;
-    }
-
-    private static DockerImageName image(Properties lock, String name, String compatibleWith) {
-        String ref = lock.getProperty(name);
-        if (ref == null || !ref.contains("@sha256:") || ref.endsWith("PENDING")) {
-            throw new IllegalStateException("versions.lock has no digest for " + name);
-        }
-        DockerImageName image = DockerImageName.parse(ref);
+    private static DockerImageName image(String name, String compatibleWith) {
+        DockerImageName image = DockerImageName.parse(VersionsLock.image(name));
         return compatibleWith == null ? image : image.asCompatibleSubstituteFor(compatibleWith);
     }
 

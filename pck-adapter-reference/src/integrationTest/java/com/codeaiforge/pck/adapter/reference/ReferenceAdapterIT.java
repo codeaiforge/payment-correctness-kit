@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import com.codeaiforge.pck.core.model.AccountRef;
 import com.codeaiforge.pck.core.model.AttemptOutcome;
 import com.codeaiforge.pck.core.model.AttemptOutcome.HttpOutcome;
+import com.codeaiforge.pck.core.model.AttemptOutcome.TimedOut;
 import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Money;
@@ -17,6 +18,9 @@ import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.Environment;
 import com.codeaiforge.pck.core.target.TargetConfig;
+import com.codeaiforge.pck.faults.Fault;
+import com.codeaiforge.pck.faults.FaultProxy;
+import com.codeaiforge.pck.faults.ToxiproxyFaultInjector;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -77,21 +81,49 @@ class ReferenceAdapterIT {
     void oneOperationExecutesOnceAndItsCommitIsSignalled() throws Exception {
         Operation op = transfer();
         KeyPolicy key = new KeyPolicy.SameKey("it-" + op.intentId().value());
-        assertThat(status(adapter.send(target, op, key, TIMEOUT))).isEqualTo(201);
+        assertThat(status(adapter.send(target, target.baseUri(), op, key, TIMEOUT)))
+                .isEqualTo(201);
         assertThat(adapter.commitSignal(target).awaitCommit(op.intentId(), TIMEOUT))
                 .isTrue();
         assertThat(executions(op.intentId())).isEqualTo(1);
 
-        assertThat(status(adapter.send(target, op, key, TIMEOUT))).as("replay").isEqualTo(201);
+        assertThat(status(adapter.send(target, target.baseUri(), op, key, TIMEOUT)))
+                .as("replay")
+                .isEqualTo(201);
         assertThat(executions(op.intentId())).isEqualTo(1);
+    }
+
+    @Test
+    void lostResponseAfterCommitTimesOutTheClientButTheLedgerShowsOneExecution() throws Exception {
+        Operation op = transfer();
+        KeyPolicy key = new KeyPolicy.SameKey("it-" + op.intentId().value());
+        try (FaultProxy proxy = FaultProxy.start(target.baseUri())) {
+            ToxiproxyFaultInjector faults = new ToxiproxyFaultInjector(proxy, adapter.commitSignal(target));
+            faults.arm(new Fault.LostResponseAfterCommit(), op.intentId());
+            try {
+                assertThat(adapter.send(target, proxy.uri(), op, key, Duration.ofSeconds(3)))
+                        .isInstanceOf(TimedOut.class);
+                assertThat(faults.awaitTriggered(TIMEOUT))
+                        .as("the target committed")
+                        .isTrue();
+            } finally {
+                faults.disarm();
+            }
+            assertThat(executions(op.intentId())).isEqualTo(1);
+
+            assertThat(status(adapter.send(target, proxy.uri(), op, key, TIMEOUT)))
+                    .as("after disarm, the retry is answered")
+                    .isEqualTo(201);
+            assertThat(executions(op.intentId())).isEqualTo(1);
+        }
     }
 
     @Test
     void noKeyRetryExecutesTwice() {
         Operation op = transfer();
-        assertThat(status(adapter.send(target, op, new KeyPolicy.NoKey(), TIMEOUT)))
+        assertThat(status(adapter.send(target, target.baseUri(), op, new KeyPolicy.NoKey(), TIMEOUT)))
                 .isEqualTo(201);
-        assertThat(status(adapter.send(target, op, new KeyPolicy.NoKey(), TIMEOUT)))
+        assertThat(status(adapter.send(target, target.baseUri(), op, new KeyPolicy.NoKey(), TIMEOUT)))
                 .isEqualTo(201);
         assertThat(executions(op.intentId())).isEqualTo(2);
     }
@@ -103,8 +135,8 @@ class ReferenceAdapterIT {
         var bypass = adapter.idempotencyBypass().orElseThrow();
         bypass.enable();
         try {
-            adapter.send(target, op, key, TIMEOUT);
-            adapter.send(target, op, key, TIMEOUT);
+            adapter.send(target, target.baseUri(), op, key, TIMEOUT);
+            adapter.send(target, target.baseUri(), op, key, TIMEOUT);
         } finally {
             bypass.disable();
         }
@@ -119,7 +151,7 @@ class ReferenceAdapterIT {
 
     @Test
     void balancesNetToZeroPerCurrency() {
-        adapter.send(target, transfer(), new KeyPolicy.NoKey(), TIMEOUT);
+        adapter.send(target, target.baseUri(), transfer(), new KeyPolicy.NoKey(), TIMEOUT);
         Map<AccountRef, Money> balances = adapter.oracle(target).balances();
         assertThat(balances.get(new AccountRef(ReferenceAdapter.ACCOUNT)).amount())
                 .isNegative();

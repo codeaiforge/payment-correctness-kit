@@ -77,7 +77,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 **Target adapter contract** (`pck-core`):
 
 1. `start()` — bring the system up (Compose) or attach to a URL; expose the commit-event signal used by fault triggers.
-2. `send(Operation, KeyPolicy)` — submit one business operation; return the raw HTTP outcome.
+2. `send(endpoint, Operation, KeyPolicy)` — submit one business operation to `endpoint`: the target's own base URI, or the fault proxy in front of it (ADR-0008); return the raw HTTP outcome.
 3. `oracle()` — read-only queries returning executions per `intent_id` and balances per account.
 4. `bypassIdempotency()` (optional) — enables seeded-defect mode.
 

@@ -11,5 +11,9 @@ dependencies {
     implementation(libs.postgresql)
 }
 
-// The image digests ship inside the jar, so a run uses exactly the images the repository pins.
-tasks.processResources { from(rootDir) { include("versions.lock") } }
+// The lost-response fault is proven against this target here; adapters never use pck-faults in main code.
+testing {
+    suites {
+        named<JvmTestSuite>("integrationTest") { dependencies { implementation(project(":pck-faults")) } }
+    }
+}

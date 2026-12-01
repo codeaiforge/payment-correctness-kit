@@ -7,6 +7,7 @@ package com.codeaiforge.pck.core.target;
 import com.codeaiforge.pck.core.model.AttemptOutcome;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Operation;
+import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -28,9 +29,11 @@ public interface TargetAdapter extends AutoCloseable {
     /**
      * Sends one attempt and returns what was observed. The outcome is recorded, never used as a verdict.
      *
+     * @param target the started target
+     * @param endpoint where to send: {@code target.baseUri()}, or a fault proxy in front of it (ADR-0008)
      * @param timeout the client timeout for this attempt
      */
-    AttemptOutcome send(TargetHandle target, Operation operation, KeyPolicy keyPolicy, Duration timeout);
+    AttemptOutcome send(TargetHandle target, URI endpoint, Operation operation, KeyPolicy keyPolicy, Duration timeout);
 
     /** @return a read-only oracle over the target's ledger */
     LedgerOracle oracle(TargetHandle target);

@@ -113,7 +113,7 @@ class ScenarioTypesTest {
         }
 
         @Override
-        public AttemptOutcome send(TargetHandle t, Operation o, KeyPolicy k, Duration timeout) {
+        public AttemptOutcome send(TargetHandle t, URI endpoint, Operation o, KeyPolicy k, Duration timeout) {
             return new TimedOut(timeout);
         }
 

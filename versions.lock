@@ -13,3 +13,7 @@ kafka=apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12
 schema-registry=apicurio/apicurio-registry@sha256:c9cae4c90ce46538abf673c68eb591345f23bcc6c2aa6bfd47189adcf609d8f1
 # wiremock/wiremock:3.13.2
 wiremock=wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3
+
+# Fault proxy (ADR-0008).
+# ghcr.io/shopify/toxiproxy:2.13.0
+toxiproxy=ghcr.io/shopify/toxiproxy@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa

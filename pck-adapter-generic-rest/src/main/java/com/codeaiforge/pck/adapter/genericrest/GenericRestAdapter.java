@@ -13,6 +13,7 @@ import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import com.codeaiforge.pck.core.target.TargetHandle;
+import java.net.URI;
 import java.time.Duration;
 import java.util.Objects;
 
@@ -49,7 +50,8 @@ public final class GenericRestAdapter implements TargetAdapter {
     }
 
     @Override
-    public AttemptOutcome send(TargetHandle target, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
+    public AttemptOutcome send(
+            TargetHandle target, URI endpoint, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
         throw new UnsupportedOperationException(NOT_YET);
     }
 

@@ -22,6 +22,7 @@ import com.codeaiforge.pck.core.target.TargetHandle;
 import com.codeaiforge.pck.oracle.JdbcCommitSignal;
 import com.codeaiforge.pck.oracle.JdbcLedgerOracle;
 import java.io.IOException;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -92,7 +93,8 @@ public final class ReferenceAdapter implements TargetAdapter {
     }
 
     @Override
-    public AttemptOutcome send(TargetHandle target, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
+    public AttemptOutcome send(
+            TargetHandle target, URI endpoint, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
         ReferenceTarget t = own(target);
         if (operation.kind() != OperationKind.TRANSFER) {
             throw new IllegalArgumentException("the reference target takes TRANSFER operations only");
@@ -103,7 +105,7 @@ public final class ReferenceAdapter implements TargetAdapter {
                 + ",\"amount\":" + operation.amount().amount().toPlainString()
                 + ",\"currency\":" + json(operation.amount().currency().getCurrencyCode())
                 + ",\"reference\":" + json(operation.intentId().value().toString()) + "}";
-        HttpRequest request = HttpRequest.newBuilder(t.baseUri().resolve("/payments"))
+        HttpRequest request = HttpRequest.newBuilder(endpoint.resolve("/payments"))
                 .timeout(timeout)
                 .header("Authorization", "Bearer " + t.token())
                 .header("Idempotency-Key", key(operation.intentId(), keyPolicy))
