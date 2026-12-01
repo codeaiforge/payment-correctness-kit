@@ -76,6 +76,7 @@ Adapters never import from other adapters or from core internals (`..internal..`
 ## Documentation
 
 - If you change a scenario, CLI flag, output column or adapter contract, update `README.md` and `docs/PRODUCT.md` in the same change.
+- `docs/architecture/overview.md` draws the modules, a run, a trial, each fault and each target in Mermaid, from the classes it names. If you change one of them, update its diagram in the same change. Diagrams are Mermaid, never ASCII art.
 - Scenario IDs are stable. Never renumber or reuse an ID.
 - Record each decision as an ADR in `docs/adr/`, copied from `0000-template.md`: one decision per ADR, numbered in order, never renumbered. A changed decision gets a new ADR that supersedes the old one.
 - Refer to "Apache Fineract®" on first mention in user-facing documents. Never suggest affiliation with the Apache Software Foundation.

@@ -25,23 +25,31 @@ Happy-path integration tests never reach these states. The first real test is us
 
 ## How it works
 
-```
- ┌────────────┐   attempts    ┌──────────────┐   HTTP   ┌─────────────────────┐
- │  Scenario  │ ────────────▶ │ Fault proxy  │ ───────▶ │  System under test  │
- │   runner   │ ◀──────────── │ (Toxiproxy)  │ ◀─────── │  (1..N replicas)    │
- └─────┬──────┘   responses   └──────────────┘          └──────────┬──────────┘
-       │ intent log                                                │ ledger
-       ▼                                                           ▼
- ┌───────────────────────────────────────────────────────────────────────────┐
- │  Oracle: compares the client intent log with the ledger (read-only SQL)   │
- │  → duplicates · missed executions · ledger drift · time to definitive answer│
- └───────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    runner["Scenario runner"] -- attempts --> proxy["Fault proxy<br/>(Toxiproxy)"]
+    proxy -- HTTP --> sut["System under test<br/>(1..N replicas)"]
+    sut -- responses --> proxy
+    proxy -- responses --> runner
+    runner -- "intent log" --> oracle["Oracle: compares the client intent log<br/>with the ledger (read-only SQL)<br/>duplicates · missed executions · ledger drift ·<br/>time to definitive answer"]
+    sut -- ledger --> oracle
+
+    classDef kit fill:#1f4e79,color:#fff,stroke:#1f4e79
+    classDef fault fill:#ef6c00,color:#fff,stroke:#ef6c00
+    classDef target fill:#757575,color:#fff,stroke:#757575
+    classDef ledger fill:#2e7d32,color:#fff,stroke:#2e7d32
+    class runner kit
+    class proxy fault
+    class sut target
+    class oracle ledger
 ```
 
 1. **Intent first.** Before the first attempt, the runner records each business operation in an intent log with its own `intent_id`.
 2. **Inject the fault.** The fault is triggered by the system's commit event, not by wall-clock timing, so a "lost response after commit" is exactly that.
 3. **Judge from the ledger, not the API.** After each trial, the oracle queries the system's database on a separate read-only connection and compares it with the intent log. API responses are recorded but never trusted as the verdict.
 4. **Controls first.** A positive control (a scenario that *must* produce duplicates) and a negative control (no fault, so no duplicates) run before anything else. If either fails, the run is void.
+
+[How the kit works](docs/architecture/overview.md) shows the modules, a run and a trial end to end, each fault, and the targets at run time.
 
 ## Scenario catalogue
 
