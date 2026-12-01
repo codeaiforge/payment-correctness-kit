@@ -100,7 +100,7 @@ The runner finds an adapter by its `name()` through `ServiceLoader`; each adapte
 ## 7. Outputs
 
 - Raw: `results/<scenario>/<cell>/<run>.csv` — `intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`. `drift` is Σ over accounts of |actual − expected balance change|, the expected change being one execution of the intent: a duplicate or a missed transfer of 1.00 is a drift of 2.00. `time_to_answer_ms` runs from the first attempt until the first definitive answer arrived; it is empty if none arrived within 60 s.
-- Summary: `results/summary.md` — per scenario: n, events, rate, 95% interval (Wilson, or rule-of-three upper bound for zero events), HTTP status distribution, verdict
+- Summary: `results/summary.md` — one table per cell and run label (the files one `pck run` wrote together), per scenario: n, events, rate, 95% interval (Wilson, or rule-of-three upper bound for zero events, capped at 100%), verdict. `pck report` judges each file again with the same rules the run used, from the file alone. A passing control shows as Holds; a failed or missing control shows as Void, and so does every scenario of that run. The file is derived, so rebuilding it replaces it; the result files are only read. The HTTP status distribution is not rendered yet
 - Machine-readable: `results/summary.json`, for CI gates
 
 ## 8. Out of scope (v1.x)

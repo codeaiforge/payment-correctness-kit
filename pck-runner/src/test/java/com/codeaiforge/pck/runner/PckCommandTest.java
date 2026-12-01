@@ -76,8 +76,10 @@ class PckCommandTest {
     }
 
     @Test
-    void reportIsNotImplemented() {
-        assertThat(run("report", "results").exit()).isEqualTo(2);
+    void reportOfAMissingDirectoryIsAUsageError() {
+        Result r = run("report", "no-such-results");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("Not a directory: no-such-results");
     }
 
     @ParameterizedTest

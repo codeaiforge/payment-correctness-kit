@@ -10,7 +10,6 @@ import com.codeaiforge.pck.core.scenario.Family;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.faults.FaultInjector;
-import java.util.List;
 import java.util.Objects;
 
 /**
@@ -54,16 +53,5 @@ public final class PositiveControl implements Control {
         trial.sendWithResponseLost(faults);
         trial.retryUntilDefinitive();
         return trial.end();
-    }
-
-    /** Passes if at least one trial shows a duplicate: then the oracle can see one on this target. */
-    @Override
-    public Result judge(List<TrialResult> trials) {
-        if (trials.isEmpty()) {
-            throw new IllegalArgumentException("a control needs at least one trial");
-        }
-        long duplicates = trials.stream().filter(TrialResult::duplicate).count();
-        String evidence = duplicates + "/" + trials.size() + " trials show a duplicate";
-        return new Result(ID, duplicates > 0, duplicates > 0 ? evidence : evidence + "; the oracle saw none");
     }
 }

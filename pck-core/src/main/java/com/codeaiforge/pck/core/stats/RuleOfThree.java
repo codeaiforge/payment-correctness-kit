@@ -11,12 +11,13 @@ public final class RuleOfThree {
 
     /**
      * @param n trials with zero events, {@code n > 0}
-     * @return {@code 3.0 / n}
+     * @return {@code 3.0 / n}, capped at 1: a proportion cannot exceed it. The rule is meant for large {@code n} (the
+     *     study uses 3,000); for {@code n <= 3} it bounds nothing.
      */
     public static double upper95(int n) {
         if (n <= 0) {
             throw new IllegalArgumentException("n must be > 0: " + n);
         }
-        return 3.0 / n;
+        return Math.min(1.0, 3.0 / n);
     }
 }

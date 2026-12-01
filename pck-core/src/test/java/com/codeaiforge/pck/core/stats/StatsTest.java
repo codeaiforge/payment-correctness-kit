@@ -39,6 +39,9 @@ class StatsTest {
     void ruleOfThree() {
         assertThat(RuleOfThree.upper95(3000)).isEqualTo(0.001);
         assertThat(RuleOfThree.upper95(1000)).isEqualTo(0.003);
+        assertThat(RuleOfThree.upper95(4)).isEqualTo(0.75);
+        assertThat(RuleOfThree.upper95(3)).as("capped").isEqualTo(1.0);
+        assertThat(RuleOfThree.upper95(1)).as("capped").isEqualTo(1.0);
         assertThatIllegalArgumentException().isThrownBy(() -> RuleOfThree.upper95(0));
     }
 

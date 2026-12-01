@@ -9,9 +9,7 @@ import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.Family;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
-import com.codeaiforge.pck.core.scenario.Verdict;
 import com.codeaiforge.pck.faults.FaultInjector;
-import java.util.List;
 import java.util.Objects;
 
 /**
@@ -57,15 +55,5 @@ public final class LostResponseSameKey implements Question {
         }
         trial.retryUntilDefinitive();
         return trial.end();
-    }
-
-    @Override
-    public Verdict judge(List<TrialResult> trials) {
-        Control.Result r = Trial.judge(
-                ID,
-                trials,
-                "executed at most once with a definitive answer",
-                t -> !t.duplicate() && t.timeToDefinitiveAnswer().isPresent());
-        return r.passed() ? new Verdict.Holds(r.evidence()) : new Verdict.Refuted(r.evidence());
     }
 }

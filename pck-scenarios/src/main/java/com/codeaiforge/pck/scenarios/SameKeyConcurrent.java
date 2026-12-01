@@ -9,8 +9,6 @@ import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.Family;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
-import com.codeaiforge.pck.core.scenario.Verdict;
-import java.util.List;
 
 /**
  * F1-S1: the same key in {@code attempts} concurrent attempts, no fault. Does exactly one attempt win? The event is
@@ -54,11 +52,5 @@ public final class SameKeyConcurrent implements Question {
         Trial trial = Trial.begin(context, id -> new KeyPolicy.SameKey("pck-" + id.value()));
         trial.sendConcurrently(attempts, Trial.CLIENT_TIMEOUT);
         return trial.end();
-    }
-
-    @Override
-    public Verdict judge(List<TrialResult> trials) {
-        Control.Result r = Trial.judge(ID, trials, "executed at most once", t -> !t.duplicate());
-        return r.passed() ? new Verdict.Holds(r.evidence()) : new Verdict.Refuted(r.evidence());
     }
 }

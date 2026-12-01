@@ -15,7 +15,6 @@ import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
-import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.core.target.LedgerOracle;
@@ -37,7 +36,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 /**
  * One trial's bookkeeping, shared by every scenario: the intent is logged before anything is sent (invariant 2),
@@ -247,29 +245,5 @@ final class Trial {
 
     private static BigDecimal amountOf(Money balance) {
         return balance == null ? BigDecimal.ZERO : balance.amount();
-    }
-
-    /** Applies a rule to every trial: it passes only if every trial meets it. */
-    static Control.Result judge(ScenarioId id, List<TrialResult> trials, String rule, Predicate<TrialResult> meets) {
-        if (trials.isEmpty()) {
-            throw new IllegalArgumentException("a control needs at least one trial");
-        }
-        List<TrialResult> failed = trials.stream().filter(meets.negate()).toList();
-        String counted = (trials.size() - failed.size()) + "/" + trials.size() + " trials " + rule;
-        if (failed.isEmpty()) {
-            return new Control.Result(id, true, counted);
-        }
-        TrialResult first = failed.getFirst();
-        return new Control.Result(
-                id,
-                false,
-                counted + "; first exception: intent " + first.intentId().value() + ", executions "
-                        + first.executions() + ", drift "
-                        + first.drift().amount().toPlainString() + " "
-                        + first.drift().currency().getCurrencyCode() + ", answer "
-                        + first.timeToDefinitiveAnswer()
-                                .map(a -> a.toMillis() + " ms")
-                                .orElse("none")
-                        + ", seed " + first.seed());
     }
 }

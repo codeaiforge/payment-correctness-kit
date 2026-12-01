@@ -9,7 +9,6 @@ import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.Family;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
-import java.util.List;
 
 /**
  * C0, the negative control: no fault, one key, one attempt. It passes only if the ledger shows every trial executed
@@ -39,14 +38,5 @@ public final class NegativeControl implements Control {
         Trial trial = Trial.begin(context, id -> new KeyPolicy.SameKey("pck-" + id.value()));
         trial.send(Trial.CLIENT_TIMEOUT);
         return trial.end();
-    }
-
-    @Override
-    public Result judge(List<TrialResult> trials) {
-        return Trial.judge(
-                ID,
-                trials,
-                "executed exactly once with zero drift",
-                t -> t.executions() == 1 && t.drift().amount().signum() == 0);
     }
 }

@@ -21,6 +21,8 @@ import com.codeaiforge.pck.scenarios.ScenarioCatalog;
 import com.codeaiforge.pck.scenarios.ScenarioDescriptor;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
@@ -294,8 +296,22 @@ public final class PckCommand implements Runnable {
         Path dir;
 
         @Override
-        public Integer call() {
-            return notImplemented(spec, "M1");
+        public Integer call() throws IOException {
+            if (!Files.isDirectory(dir)) {
+                throw new ParameterException(spec.commandLine(), "Not a directory: " + dir);
+            }
+            String summary;
+            try {
+                summary = Report.build(dir);
+            } catch (IllegalStateException e) {
+                spec.commandLine().getErr().println(e.getMessage());
+                return USAGE;
+            }
+            // summary.md is derived from the result files, which stay untouched, so rebuilding it replaces it.
+            Path file = dir.resolve("summary.md");
+            Files.writeString(file, summary, StandardCharsets.UTF_8);
+            spec.commandLine().getOut().println("summary: " + file);
+            return OK;
         }
     }
 

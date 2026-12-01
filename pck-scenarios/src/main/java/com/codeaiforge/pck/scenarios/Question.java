@@ -21,9 +21,13 @@ public sealed interface Question extends Scenario permits SameKeyConcurrent, Los
 
     /**
      * @param trials every trial of the run; at least one
-     * @return {@link Verdict.Holds} if no trial shows the scenario's event, {@link Verdict.Refuted} otherwise
+     * @return {@link Verdict.Holds} if no trial shows the scenario's event by its {@link Rule}, {@link
+     *     Verdict.Refuted} otherwise
      */
-    Verdict judge(List<TrialResult> trials);
+    default Verdict judge(List<TrialResult> trials) {
+        Rule.Outcome o = Rule.of(id()).orElseThrow().apply(trials);
+        return o.passed() ? new Verdict.Holds(o.evidence()) : new Verdict.Refuted(o.evidence());
+    }
 
     /**
      * @param id a scenario id

@@ -18,9 +18,12 @@ public sealed interface Control extends Scenario permits NegativeControl, Positi
 
     /**
      * @param trials every trial of the run, from the ledger; at least one
-     * @return whether the control passed, with one line of evidence
+     * @return whether the control passed, by its {@link Rule}, with one line of evidence
      */
-    Result judge(List<TrialResult> trials);
+    default Result judge(List<TrialResult> trials) {
+        Rule.Outcome o = Rule.of(id()).orElseThrow().apply(trials);
+        return new Result(id(), o.passed(), o.evidence());
+    }
 
     /**
      * Both controls, negative first.

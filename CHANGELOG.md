@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `pck-oracle`: read-only JDBC ledger oracle, each query in a read-only transaction.
 - `pck-scenarios`: F1 scenario catalogue (C0, F1-S1 to F1-S8) with C0 and F1-S3 as controls.
 - `pck-report`: Markdown summary renderer.
-- `pck-runner`: `pck` CLI with `list`; `run` and `report` validate their arguments and exit 2 until implemented. `TrialLoop` runs a scenario n times with derived seeds and one intent log; `ResultWriter` writes each run's CSV once and leaves it read-only.
+- `pck-runner`: `pck` CLI with `list`; `run` validates its arguments and exits 2 for what is not implemented yet. `TrialLoop` runs a scenario n times with derived seeds and one intent log; `ResultWriter` writes each run's CSV once and leaves it read-only.
 - `pck-adapter-fineract`, `pck-adapter-generic-rest`: adapter stubs that refuse production targets; generic-rest loads and validates its YAML configuration.
 - `pck-architecture-tests`: ArchUnit rules for module boundaries, seeded randomness, injected time and no `double` in the model.
 - CI: build and DCO workflows; Dependabot for Gradle and GitHub Actions.
@@ -24,10 +24,12 @@ All notable changes to this project are documented here. The format follows [Kee
 - `pck-scenarios`: F1-S1, the same key in 50 concurrent attempts; it holds only if no trial executed more than once. `pck run F1-S1` runs it after passing controls and exits 4 if it is refuted.
 - `pck-scenarios`: F1-S2, the response lost after commit, then retries with the same key; it holds only if no trial executed more than once and every trial got a definitive answer. Retries follow one policy: up to 5 attempts, exponential backoff from 100 ms with seeded full jitter, stopping at the first definitive answer; the positive control retries the same way.
 - `pck-core`: `AttemptOutcome.definitive()` (a 2xx, or a 4xx other than 408, 425 and 429); `TrialResult.timeToDefinitiveAnswer` is empty when no definitive answer arrived within 60 s, and `time_to_answer_ms` is then empty.
+- `pck-runner`: `pck report <dir>` judges every result file again, from the file alone and with the rules the run used (`Rule` in `pck-scenarios`), and writes `<dir>/summary.md`: one table per cell and run; a failed or missing control voids every scenario of its run. Result files are only read.
 - Build: Gradle 9.9.3, Java 21; SLF4J 2.0.20, Logback 1.6.8, JUnit 6.1.3, AssertJ 3.27.7, ArchUnit 1.5.1, Testcontainers 2.0.5, PostgreSQL JDBC 42.7.15, MariaDB Connector/J 4.0.0, picocli 4.7.7, Jackson 2.23.0, Spotless 8.12.0 with palantir-java-format 2.103.0.
 
 ### Changed
 
 - `TargetAdapter.send` takes the endpoint to send to, so attempts can go through the fault proxy (ADR-0008).
 - `TrialContext` carries that endpoint to each trial.
+- `RuleOfThree.upper95` is capped at 1: for n ≤ 3 it returned bounds above 100%.
 - `TargetAdapter.operation` supplies a valid operation for the target, so scenarios know no target (ADR-0010).
