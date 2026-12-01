@@ -14,7 +14,6 @@ import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
-import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.core.target.LedgerOracle;
@@ -42,7 +41,8 @@ import java.util.function.Function;
  * attempts go only through the {@link AttemptGate}, and executions and drift come only from the ledger (invariant 1).
  *
  * <p>Drift is the sum over every account of |actual change − expected change| in the operation's currency, where the
- * expected change is one execution of the logged intent: zero when it executed exactly once, twice the amount for each
+ * expected change is one execution of the logged intent ({@link #expectedChanges}): zero when it executed exactly once,
+ * twice the amount for each
  * duplicate transfer (one debit and one credit too many), and twice the amount if it never executed. Trials run one at
  * a time, so no other operation moves a balance in between.
  *
@@ -84,11 +84,7 @@ final class Trial {
     static Trial begin(TrialContext context, Function<IntentId, KeyPolicy> keyPolicy) {
         IntentId id = IntentId.random(context.random());
         Operation operation = context.adapter().operation(context.target(), id);
-        if (operation.kind() != OperationKind.TRANSFER) {
-            // ponytail: expected changes are defined for transfers only; other kinds arrive with the Fineract adapter
-            // (M2).
-            throw new IllegalStateException("only TRANSFER operations are supported yet: " + operation.kind());
-        }
+        expectedChanges(operation); // refuses a kind whose expected change is not defined, before anything is logged
         LedgerOracle oracle = context.adapter().oracle(context.target());
         Map<AccountRef, Money> before = oracle.balances();
         Intent intent =
@@ -214,13 +210,33 @@ final class Trial {
                 context.seed());
     }
 
+    /**
+     * How one execution of {@code operation} moves each balance, as the target's balances read them: a transfer debits
+     * its account and credits its counterparty; a deposit credits its account; a repayment lowers its loan's
+     * outstanding balance.
+     */
+    static Map<AccountRef, BigDecimal> expectedChanges(Operation operation) {
+        BigDecimal amount = operation.amount().amount();
+        Map<AccountRef, BigDecimal> expected = new HashMap<>();
+        switch (operation.kind()) {
+            case TRANSFER -> {
+                expected.merge(operation.account(), amount.negate(), BigDecimal::add);
+                expected.merge(operation.counterparty().orElseThrow(), amount, BigDecimal::add);
+            }
+            case DEPOSIT -> expected.put(operation.account(), amount);
+            case REPAYMENT -> expected.put(operation.account(), amount.negate());
+            // ponytail: no target sends these yet; define them with the first adapter that does.
+            case WITHDRAWAL, PAYMENT ->
+                throw new IllegalStateException("no expected balance change defined for " + operation.kind());
+        }
+        return expected;
+    }
+
     /** Σ over accounts of |actual change − expected change|, for one execution of {@code operation}. */
     static BigDecimal drift(Map<AccountRef, Money> before, Map<AccountRef, Money> after, Operation operation) {
         Currency currency = operation.amount().currency();
         BigDecimal amount = operation.amount().amount();
-        Map<AccountRef, BigDecimal> expected = new HashMap<>();
-        expected.merge(operation.account(), amount.negate(), BigDecimal::add);
-        expected.merge(operation.counterparty().orElseThrow(), amount, BigDecimal::add);
+        Map<AccountRef, BigDecimal> expected = expectedChanges(operation);
         Set<AccountRef> accounts = new HashSet<>(expected.keySet());
         accounts.addAll(before.keySet());
         accounts.addAll(after.keySet());

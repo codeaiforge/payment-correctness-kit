@@ -67,6 +67,35 @@ class DriftTest {
                 .isEqualByComparingTo("0.50");
     }
 
+    static Operation single(OperationKind kind) {
+        return new Operation(new IntentId(new UUID(0x4000L, 2)), kind, A, Optional.empty(), eur("1.00"));
+    }
+
+    @Test
+    void aDepositCreditsItsAccount() {
+        Operation deposit = single(OperationKind.DEPOSIT);
+        assertThat(Trial.drift(Map.of(A, eur("5.00")), Map.of(A, eur("6.00")), deposit))
+                .isEqualByComparingTo("0");
+        assertThat(Trial.drift(Map.of(A, eur("5.00")), Map.of(A, eur("7.00")), deposit))
+                .as("duplicate")
+                .isEqualByComparingTo("1.00");
+    }
+
+    @Test
+    void aRepaymentLowersItsLoansOutstandingBalance() {
+        Operation repayment = single(OperationKind.REPAYMENT);
+        assertThat(Trial.drift(Map.of(A, eur("1000.00")), Map.of(A, eur("999.00")), repayment))
+                .isEqualByComparingTo("0");
+        assertThat(Trial.drift(Map.of(A, eur("1000.00")), Map.of(A, eur("1000.00")), repayment))
+                .as("missed")
+                .isEqualByComparingTo("1.00");
+    }
+
+    @Test
+    void kindsWithoutAnExpectedChangeAreRefused() {
+        assertThatIllegalStateException().isThrownBy(() -> Trial.expectedChanges(single(OperationKind.WITHDRAWAL)));
+    }
+
     @Test
     void anUnmovedAccountInAnotherCurrencyIsIgnoredAndAMovedOneRefused() {
         assertThat(Trial.drift(
