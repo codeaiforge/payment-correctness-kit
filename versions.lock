@@ -1,0 +1,15 @@
+# Every container image the kit runs, pinned by digest (invariant 5). Change a line here, nowhere else.
+# Format: <name>=<repository>@<digest>. The tag each digest was taken from is in the comment above it.
+
+# Reference target: codeaiforge/java-payment-service at 6fd3fe8, published by its CI (ADR-0005).
+java-payment-service=ghcr.io/codeaiforge/java-payment-service@sha256:7a767195dcdbc3f42d42116bdc983e4eececb918318d0cb86f205e6f49475559
+
+# The reference target's dependencies, at the versions its own tests run against.
+# postgres:18-alpine
+postgres=postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+# apache/kafka:4.1.1
+kafka=apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
+# apicurio/apicurio-registry:3.3.3
+schema-registry=apicurio/apicurio-registry@sha256:c9cae4c90ce46538abf673c68eb591345f23bcc6c2aa6bfd47189adcf609d8f1
+# wiremock/wiremock:3.13.2
+wiremock=wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3

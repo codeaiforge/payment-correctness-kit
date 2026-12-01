@@ -5,25 +5,80 @@
 package com.codeaiforge.pck.adapter.reference;
 
 import com.codeaiforge.pck.core.model.AttemptOutcome;
+import com.codeaiforge.pck.core.model.AttemptOutcome.ConnectionFailed;
+import com.codeaiforge.pck.core.model.AttemptOutcome.HttpOutcome;
+import com.codeaiforge.pck.core.model.AttemptOutcome.TimedOut;
+import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Operation;
+import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.EnvironmentGuard;
+import com.codeaiforge.pck.core.target.IdempotencyBypass;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import com.codeaiforge.pck.core.target.TargetHandle;
+import com.codeaiforge.pck.oracle.JdbcCommitSignal;
+import com.codeaiforge.pck.oracle.JdbcLedgerOracle;
+import java.io.IOException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Target adapter for the reference system, {@code codeaiforge/java-payment-service}: the system the controls are
- * proven on first.
+ * proven on first. Decisions: ADR-0001 to ADR-0007.
  *
- * <p>Scaffold only: {@link #start} refuses production, then every operation throws until milestone M1.
+ * <ul>
+ *   <li>One operation is one {@code POST /payments} from {@code account} to {@code counterparty} with {@code
+ *       reference} = the intent id, so only {@link OperationKind#TRANSFER} is accepted.
+ *   <li>{@link KeyPolicy.NoKey}, and every key while the {@linkplain #idempotencyBypass() bypass} is on, sends a fresh
+ *       key per attempt, derived from the intent id and the attempt's order, as the service refuses requests without
+ *       one (ADR-0003).
+ *   <li>The oracle and the commit signal connect as a database role that may only read.
+ *   <li>Response bodies are discarded unread; they are never stored or logged.
+ * </ul>
+ *
+ * <p>The stand-in account system knows {@link #ACCOUNT} and {@link #COUNTERPARTY}, both EUR, both held by the
+ * customer every request is signed for.
  */
 public final class ReferenceAdapter implements TargetAdapter {
 
-    private static final String NOT_YET = "Implemented in M1: reference adapter";
+    /** The source account the stand-in account system knows. */
+    public static final String ACCOUNT = "ACC-10001";
+
+    /** The destination account the stand-in account system knows. */
+    public static final String COUNTERPARTY = "ACC-20001";
+
+    static final String EXECUTIONS_SQL =
+            "SELECT reference AS intent_id, count(*) AS executions FROM payment GROUP BY reference";
+
+    static final String BALANCES_SQL = """
+            SELECT account_id, sum(delta) AS balance, currency FROM (
+              SELECT source_account_id AS account_id, currency, -amount AS delta
+                FROM payment WHERE status NOT IN ('CANCELLED', 'FAILED')
+              UNION ALL
+              SELECT destination_account_id, currency, amount
+                FROM payment WHERE status NOT IN ('CANCELLED', 'FAILED')
+            ) d GROUP BY account_id, currency""";
+
+    static final String COMMITTED_SQL = "SELECT 1 FROM payment WHERE reference = ?";
+
+    private static final Duration COMMIT_READ_INTERVAL = Duration.ofMillis(10);
+
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final AtomicBoolean bypassed = new AtomicBoolean();
+    private final Map<IntentId, AtomicInteger> freshKeys = new ConcurrentHashMap<>();
 
     @Override
     public String name() {
@@ -33,25 +88,113 @@ public final class ReferenceAdapter implements TargetAdapter {
     @Override
     public TargetHandle start(TargetConfig config) {
         EnvironmentGuard.requireNonProduction(config);
-        throw new UnsupportedOperationException(NOT_YET);
+        return ReferenceTarget.start();
     }
 
     @Override
     public AttemptOutcome send(TargetHandle target, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
-        throw new UnsupportedOperationException(NOT_YET);
+        ReferenceTarget t = own(target);
+        if (operation.kind() != OperationKind.TRANSFER) {
+            throw new IllegalArgumentException("the reference target takes TRANSFER operations only");
+        }
+        String body = "{\"sourceAccountId\":" + json(operation.account().value())
+                + ",\"destinationAccountId\":"
+                + json(operation.counterparty().orElseThrow().value())
+                + ",\"amount\":" + operation.amount().amount().toPlainString()
+                + ",\"currency\":" + json(operation.amount().currency().getCurrencyCode())
+                + ",\"reference\":" + json(operation.intentId().value().toString()) + "}";
+        HttpRequest request = HttpRequest.newBuilder(t.baseUri().resolve("/payments"))
+                .timeout(timeout)
+                .header("Authorization", "Bearer " + t.token())
+                .header("Idempotency-Key", key(operation.intentId(), keyPolicy))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+        long sent = System.nanoTime();
+        try {
+            HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+            return new HttpOutcome(response.statusCode(), Duration.ofNanos(System.nanoTime() - sent));
+        } catch (HttpTimeoutException e) {
+            return new TimedOut(timeout);
+        } catch (IOException e) {
+            return new ConnectionFailed(e.getClass().getSimpleName());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ConnectionFailed("interrupted");
+        }
     }
 
     @Override
     public LedgerOracle oracle(TargetHandle target) {
-        throw new UnsupportedOperationException(NOT_YET);
+        return new JdbcLedgerOracle(own(target).readOnlyDataSource(), EXECUTIONS_SQL, BALANCES_SQL);
     }
 
     @Override
     public CommitSignal commitSignal(TargetHandle target) {
-        throw new UnsupportedOperationException(NOT_YET);
+        return new JdbcCommitSignal(own(target).readOnlyDataSource(), COMMITTED_SQL, COMMIT_READ_INTERVAL);
     }
 
-    /** Nothing is started yet, so there is nothing to close. */
+    /** Seeded-defect mode: while enabled, every attempt carries a fresh key, so the service sees each retry as new. */
     @Override
-    public void close() {}
+    public Optional<IdempotencyBypass> idempotencyBypass() {
+        return Optional.of(new IdempotencyBypass() {
+            @Override
+            public void enable() {
+                bypassed.set(true);
+            }
+
+            @Override
+            public void disable() {
+                bypassed.set(false);
+            }
+        });
+    }
+
+    @Override
+    public void close() {
+        http.close();
+    }
+
+    String key(IntentId intent, KeyPolicy policy) {
+        if (!bypassed.get()) {
+            switch (policy) {
+                case KeyPolicy.SameKey k -> {
+                    return k.key();
+                }
+                case KeyPolicy.ReusedKeyDifferentPayload k -> {
+                    return k.key();
+                }
+                case KeyPolicy.NoKey k -> {}
+            }
+        }
+        int attempt =
+                freshKeys.computeIfAbsent(intent, i -> new AtomicInteger()).incrementAndGet();
+        return UUID.nameUUIDFromBytes((intent.value() + "/" + attempt).getBytes(StandardCharsets.UTF_8))
+                .toString();
+    }
+
+    private static ReferenceTarget own(TargetHandle target) {
+        if (target instanceof ReferenceTarget t) {
+            return t;
+        }
+        throw new IllegalArgumentException("not a reference target: " + target);
+    }
+
+    private static String json(String s) {
+        StringBuilder out = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            switch (c) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                default -> {
+                    if (c < 0x20) {
+                        out.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        out.append(c);
+                    }
+                }
+            }
+        }
+        return out.append('"').toString();
+    }
 }

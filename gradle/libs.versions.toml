@@ -23,6 +23,7 @@ testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version
 testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 testcontainers-toxiproxy = { module = "org.testcontainers:testcontainers-toxiproxy" }
+testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 mariadb = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }

@@ -1,0 +1,14 @@
+{
+  "mappings": [
+    {
+      "request": { "method": "GET", "url": "/accounts/ACC-10001" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "accountNumber": "ACC-10001", "accountName": "Fictional source account", "currency": "EUR", "state": "OPEN", "holderId": "CUST-1001" } }
+    },
+    {
+      "request": { "method": "GET", "url": "/accounts/ACC-20001" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "accountNumber": "ACC-20001", "accountName": "Fictional destination account", "currency": "EUR", "state": "OPEN", "holderId": "CUST-1001" } }
+    }
+  ]
+}
