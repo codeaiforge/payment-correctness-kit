@@ -129,8 +129,8 @@ The code is free. Revenue comes from services built on it:
 
 ## 12. Open questions
 
-- Does `java-payment-service` already have Testcontainers tests that can serve as the M1 skeleton?
-- How does each target expose a commit event (log line, database trigger, outbox row)? Decide per adapter in M1/M2.
+- ~~Does `java-payment-service` already have Testcontainers tests that can serve as the M1 skeleton?~~ Resolved in [ADR-0001](adr/0001-reference-operation-is-payment-creation.md): it has in-process Testcontainers tests, which the kit cannot reuse; the adapter runs the service's image instead.
+- How does each target expose a commit event (log line, database trigger, outbox row)? Reference target resolved in [ADR-0002](adr/0002-reference-commit-signal-reads-the-committed-row.md): the committed `payment` row, read on the oracle's connection. Apache Fineract®: decide in M2.
 - Should F1-S5 run by default? It needs control of the target's purge job or clock.
 - Trademark search for "Payment Correctness Kit" in classes 9 and 42 before using the name in paid material.
 - The `generic-rest` YAML example in `README.md` has a balances query without a `currency` column, which the JDBC oracle requires. Add the column to the example, or let the YAML declare one currency for the target? Decide in M3, with the adapter.
