@@ -4,3 +4,21 @@ plugins {
 }
 
 description = "The pck command-line runner"
+
+application {
+    mainClass = "com.codeaiforge.pck.runner.PckCommand"
+    applicationName = "pck"
+}
+
+dependencies {
+    implementation(project(":pck-core"))
+    implementation(project(":pck-faults"))
+    implementation(project(":pck-oracle"))
+    implementation(project(":pck-scenarios"))
+    implementation(project(":pck-report"))
+    implementation(libs.picocli)
+    runtimeOnly(libs.logback.classic)
+}
+
+// Run from the jar, so `pck --version` reads Implementation-Version from its manifest.
+tasks.named<JavaExec>("run") { classpath = files(tasks.jar) + configurations.runtimeClasspath.get() }
