@@ -37,8 +37,8 @@ class ControlsIT {
 
         assertThat(exit).as(out + "\n" + err).isZero();
         assertThat(out.toString())
-                .contains("C0     pass 3/3 trials executed exactly once with zero drift")
-                .contains("F1-S3  pass 3/3 trials show a duplicate");
+                .contains("C0     pass    3/3 trials executed exactly once with zero drift")
+                .contains("F1-S3  pass    3/3 trials show a duplicate");
         for (String scenario : List.of("C0", "F1-S3")) {
             try (Stream<Path> files = Files.list(results.resolve(scenario).resolve("reference-postgres-r1"))) {
                 Path csv = files.findFirst().orElseThrow();

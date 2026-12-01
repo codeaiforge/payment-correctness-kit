@@ -84,7 +84,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 
 The runner finds an adapter by its `name()` through `ServiceLoader`; each adapter registers itself in `META-INF/services` (ADR-0009).
 
-**Controls** (invariant 3): C0 passes only if every trial executed exactly once with zero drift; F1-S3 passes only if every trial shows a duplicate. Both run, each with the run's `--n` trials and their own result files, before any scenario; if either fails, the run is void (`pck` exits 3) and no scenario runs.
+**Controls** (invariant 3): C0 passes only if every trial executed exactly once with zero drift; F1-S3 passes only if every trial shows a duplicate. Both run, each with the run's `--n` trials and their own result files, before any scenario; if either fails, the run is void (`pck` exits 3) and no scenario runs. A scenario then holds only if its event occurs in no trial (`pck` exits 4 otherwise). F1-S1 sends 10 concurrent attempts with one key per trial; its event is `executions > 1`.
 
 ## 6. Design rules
 

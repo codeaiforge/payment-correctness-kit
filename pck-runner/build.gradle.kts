@@ -27,5 +27,12 @@ dependencies {
 tasks.named<JavaExec>("run") { classpath = files(tasks.jar) + configurations.runtimeClasspath.get() }
 
 testing {
-    suites { named<JvmTestSuite>("integrationTest") { dependencies { implementation(libs.picocli) } } }
+    suites {
+        named<JvmTestSuite>("integrationTest") {
+            dependencies {
+                implementation(libs.picocli)
+                implementation(project(":pck-scenarios"))
+            }
+        }
+    }
 }

@@ -46,6 +46,7 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     private boolean dropResponses;
     private boolean executeTwice;
     private boolean dedupByReference;
+    private boolean ignoreKeys;
 
     /** Defect: every request that executes is booked twice, with or without a key. */
     public synchronized InMemoryTarget executeTwice() {
@@ -56,6 +57,12 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     /** Defect for the positive control: a retry of a known reference is replayed even without a key. */
     public synchronized InMemoryTarget dedupByReference() {
         dedupByReference = true;
+        return this;
+    }
+
+    /** Defect: keys are not checked, as with idempotency switched off. */
+    public synchronized InMemoryTarget ignoreKeys() {
+        ignoreKeys = true;
         return this;
     }
 
@@ -112,11 +119,12 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     @Override
     public synchronized AttemptOutcome send(
             TargetHandle target, URI endpoint, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
-        boolean replay = switch (keyPolicy) {
-            case KeyPolicy.SameKey k -> !keys.add(k.key());
-            case KeyPolicy.ReusedKeyDifferentPayload k -> !keys.add(k.key());
-            case KeyPolicy.NoKey k -> dedupByReference && executions.containsKey(operation.intentId());
-        };
+        boolean replay = !ignoreKeys
+                && switch (keyPolicy) {
+                    case KeyPolicy.SameKey k -> !keys.add(k.key());
+                    case KeyPolicy.ReusedKeyDifferentPayload k -> !keys.add(k.key());
+                    case KeyPolicy.NoKey k -> dedupByReference && executions.containsKey(operation.intentId());
+                };
         if (!replay) {
             int times = executeTwice ? 2 : 1;
             executions.merge(operation.intentId(), times, Integer::sum);

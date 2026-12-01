@@ -18,8 +18,13 @@ import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -70,19 +75,58 @@ final class Trial {
 
     /** Sends the next attempt to the context's endpoint. */
     Attempt send(Duration timeout) {
-        Attempt attempt = gate.permit(
-                intentId(),
-                attempts.size() + 1,
-                () -> context.adapter()
-                        .send(context.target(), context.endpoint(), intent.operation(), intent.keyPolicy(), timeout));
+        Attempt attempt = permit(attempts.size() + 1, timeout);
         attempts.add(attempt);
         return attempt;
     }
 
+    /**
+     * Sends {@code n} attempts at once. Each waits on one start signal, so they reach the target together rather than
+     * one after another; they are recorded in attempt-number order.
+     */
+    List<Attempt> sendConcurrently(int n, Duration timeout) {
+        int first = attempts.size() + 1;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Attempt>> sending = new ArrayList<>(n);
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < n; i++) {
+                int number = first + i;
+                sending.add(threads.submit(() -> {
+                    start.await();
+                    return permit(number, timeout);
+                }));
+            }
+            start.countDown();
+        }
+        List<Attempt> sent = sending.stream().map(Trial::sent).toList();
+        attempts.addAll(sent);
+        return sent;
+    }
+
+    private Attempt permit(int number, Duration timeout) {
+        return gate.permit(
+                intentId(),
+                number,
+                () -> context.adapter()
+                        .send(context.target(), context.endpoint(), intent.operation(), intent.keyPolicy(), timeout));
+    }
+
+    private static Attempt sent(Future<Attempt> attempt) {
+        return switch (attempt.state()) {
+            case SUCCESS -> attempt.resultNow();
+            case FAILED ->
+                throw attempt.exceptionNow() instanceof RuntimeException e
+                        ? e
+                        : new IllegalStateException("attempt failed", attempt.exceptionNow());
+            default -> throw new IllegalStateException("attempt did not finish: " + attempt.state());
+        };
+    }
+
     /** Asks the ledger what happened. */
     TrialResult end() {
-        Duration toAnswer =
-                Duration.between(attempts.getFirst().sentAt(), context.clock().instant());
+        Instant firstSent =
+                attempts.stream().map(Attempt::sentAt).min(Instant::compareTo).orElseThrow();
+        Duration toAnswer = Duration.between(firstSent, context.clock().instant());
         int executions = oracle.executions(List.of(intentId())).getOrDefault(intentId(), 0);
         Money after = balance(oracle, intent.operation());
         BigDecimal expectedChange = intent.operation().amount().amount().negate();

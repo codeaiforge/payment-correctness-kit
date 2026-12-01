@@ -6,14 +6,17 @@ package com.codeaiforge.pck.runner;
 
 import com.codeaiforge.pck.core.model.CellId;
 import com.codeaiforge.pck.core.model.ScenarioId;
+import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.core.scenario.Verdict;
 import com.codeaiforge.pck.core.target.Environment;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import com.codeaiforge.pck.core.target.TargetHandle;
+import com.codeaiforge.pck.faults.FaultInjector;
 import com.codeaiforge.pck.faults.FaultProxy;
 import com.codeaiforge.pck.faults.ToxiproxyFaultInjector;
 import com.codeaiforge.pck.scenarios.Control;
+import com.codeaiforge.pck.scenarios.Question;
 import com.codeaiforge.pck.scenarios.ScenarioCatalog;
 import com.codeaiforge.pck.scenarios.ScenarioDescriptor;
 import java.io.IOException;
@@ -25,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.concurrent.Callable;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -36,7 +40,8 @@ import picocli.CommandLine.Spec;
 
 /**
  * The {@code pck} command line. Exit codes: {@value #OK} success, {@value #USAGE} usage error, {@value
- * #NOT_IMPLEMENTED} not implemented yet, {@value #CONTROLS_FAILED} a control failed and the run is void.
+ * #NOT_IMPLEMENTED} not implemented yet, {@value #CONTROLS_FAILED} a control failed and the run is void, {@value
+ * #REFUTED} the scenario's event occurred.
  *
  * <p>Adapters are found by name with {@link ServiceLoader} (ADR-0009): the runner never references an adapter class.
  */
@@ -58,6 +63,7 @@ public final class PckCommand implements Runnable {
     static final int USAGE = 1;
     static final int NOT_IMPLEMENTED = 2;
     static final int CONTROLS_FAILED = 3;
+    static final int REFUTED = 4;
 
     @Spec
     CommandSpec spec;
@@ -108,11 +114,20 @@ public final class PckCommand implements Runnable {
     }
 
     /**
-     * Starts the target behind a fault proxy, runs both controls, and prints each result.
+     * Starts the target behind a fault proxy, runs both controls and prints each result; then, if both passed, runs
+     * {@code question} and prints its verdict. Every result file of the run shares one label.
      *
-     * @return {@value #OK} if both passed, {@value #CONTROLS_FAILED} if the run is void
+     * @param question the scenario to answer after the controls, if any
+     * @return {@value #OK} if everything passed or held, {@value #CONTROLS_FAILED} if the run is void, {@value
+     *     #REFUTED} if the scenario's event occurred
      */
-    static int runControls(CommandSpec spec, TargetAdapter adapter, int n, Path results) throws IOException {
+    static int runControlsThen(
+            CommandSpec spec,
+            TargetAdapter adapter,
+            int n,
+            Path results,
+            Optional<Function<FaultInjector, Question>> question)
+            throws IOException {
         Clock clock = Clock.systemUTC();
         CellId cell = new CellId(adapter.name() + "-postgres-r1");
         // ponytail: every M1 target is containers its adapter starts itself, so TEST. Attaching to a URL (M3) must
@@ -121,23 +136,40 @@ public final class PckCommand implements Runnable {
         try (adapter;
                 TargetHandle handle = adapter.start(config);
                 FaultProxy proxy = FaultProxy.start(handle.baseUri())) {
-            ControlGate.Outcome outcome = ControlGate.run(
-                    new TrialLoop(clock),
-                    new TrialLoop.Target(adapter, handle, proxy.uri()),
-                    new ToxiproxyFaultInjector(proxy, adapter.commitSignal(handle)),
-                    cell,
-                    n,
-                    results,
-                    ResultWriter.runLabel(clock));
+            TrialLoop loop = new TrialLoop(clock);
+            TrialLoop.Target target = new TrialLoop.Target(adapter, handle, proxy.uri());
+            FaultInjector faults = new ToxiproxyFaultInjector(proxy, adapter.commitSignal(handle));
+            String run = ResultWriter.runLabel(clock);
+            ControlGate.Outcome outcome = ControlGate.run(loop, target, faults, cell, n, results, run);
             PrintWriter out = spec.commandLine().getOut();
             for (Control.Result r : outcome.results()) {
-                out.printf("%-6s %-4s %s%n", r.id().value(), r.passed() ? "pass" : "FAIL", r.evidence());
+                out.printf("%-6s %-7s %s%n", r.id().value(), r.passed() ? "pass" : "FAIL", r.evidence());
+            }
+            Optional<Verdict.Void> voided = outcome.voided();
+            int exit = voided.isPresent() ? CONTROLS_FAILED : OK;
+            if (voided.isEmpty() && question.isPresent()) {
+                Question q = question.get().apply(faults);
+                List<TrialResult> trials;
+                try (ResultWriter writer = ResultWriter.create(results, q.id(), cell, run)) {
+                    trials = loop.run(q, cell, n, target, writer);
+                }
+                String id = q.id().value();
+                exit = switch (q.judge(trials)) {
+                    case Verdict.Holds h -> {
+                        out.printf("%-6s %-7s %s%n", id, "holds", h.summary());
+                        yield OK;
+                    }
+                    case Verdict.Refuted r -> {
+                        out.printf("%-6s %-7s %s%n", id, "REFUTED", r.summary());
+                        yield REFUTED;
+                    }
+                    case Verdict.Void v -> throw new IllegalStateException("judged after passing controls: " + v);
+                };
             }
             out.printf("results: %s%n", results.resolve("<scenario>").resolve(cell.value()));
             out.flush();
-            Optional<Verdict.Void> voided = outcome.voided();
             voided.ifPresent(v -> spec.commandLine().getErr().println("VOID: " + v.reason()));
-            return voided.isPresent() ? CONTROLS_FAILED : OK;
+            return exit;
         }
     }
 
@@ -191,7 +223,7 @@ public final class PckCommand implements Runnable {
             if (n < 1) {
                 throw new ParameterException(spec.commandLine(), "--n must be >= 1: " + n);
             }
-            return runControls(spec, adapter(spec, target), n, results);
+            return runControlsThen(spec, adapter(spec, target), n, results, Optional.empty());
         }
     }
 
@@ -242,12 +274,14 @@ public final class PckCommand implements Runnable {
                 adapter.close();
                 return notImplemented(spec, "M2");
             }
-            if (!ScenarioCatalog.find(scenario).orElseThrow().control()) {
+            // A control is run by the gate itself; any other scenario follows it, and only if both controls passed.
+            boolean control = ScenarioCatalog.find(scenario).orElseThrow().control();
+            Optional<Function<FaultInjector, Question>> question = Question.find(scenario);
+            if (!control && question.isEmpty()) {
                 adapter.close();
                 return notImplemented(spec, "M1");
             }
-            // The scenario is a control: running the controls runs it. Other scenarios follow the gate once it passed.
-            return runControls(spec, adapter, n, results);
+            return runControlsThen(spec, adapter, n, results, question);
         }
     }
 
