@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- **M1**: both controls pass against `java-payment-service`, in `./gradlew check` and as a CI step through the `pck` CLI; F1-S1 and F1-S2 run against it, and `pck report` summarises the results.
 - Repository scaffolding: README, licence, NOTICE, contribution and security policies, product specification, Claude Code guidelines.
 - `pck-core`: domain model, intent log and attempt gate, target adapter contract, environment guard, seed derivation, Wilson and rule-of-three statistics, read-only SQL check.
 - `pck-faults`: fault model; `FaultProxy`, one Toxiproxy in front of any target; `ToxiproxyFaultInjector` drops responses for `LostResponseAfterCommit` and reports the fault triggered once the commit signal sees the commit (ADR-0008).
@@ -31,5 +32,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - `TargetAdapter.send` takes the endpoint to send to, so attempts can go through the fault proxy (ADR-0008).
 - `TrialContext` carries that endpoint to each trial.
+- README quick start: builds `pck` with `installDist`; only implemented commands are shown.
+- CI uploads test reports and the controls' results on every run, not only on failure.
 - `RuleOfThree.upper95` is capped at 1: for n ≤ 3 it returned bounds above 100%.
 - `TargetAdapter.operation` supplies a valid operation for the target, so scenarios know no target (ADR-0010).

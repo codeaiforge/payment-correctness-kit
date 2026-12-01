@@ -24,7 +24,7 @@ Check the current milestone in `docs/PRODUCT.md` §10. **Until M2 is complete, d
 ./gradlew build              # compile + unit tests
 ./gradlew check              # + Spotless, integration tests, controls on the reference target
 ./gradlew spotlessApply      # format
-./gradlew :pck-runner:run --args="controls --target reference"
+./gradlew :pck-runner:run --args="controls --target reference"   # CI runs the installed pck the same way
 ```
 
 Integration tests need Docker. Never mark a task done without running `./gradlew check`, or say explicitly that you could not run it and why.

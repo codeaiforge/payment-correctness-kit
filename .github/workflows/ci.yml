@@ -21,13 +21,23 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - run: ./gradlew check --no-daemon
-      - if: failure()
+      # The M1 gate, through the real CLI: exit 3 (a failed control) or a missing Docker fails the job, where the
+      # integration tests would only be skipped. The summary goes to the job's page.
+      - name: Controls on the reference target
+        run: |
+          ./gradlew :pck-runner:installDist --no-daemon
+          pck=pck-runner/build/install/pck/bin/pck
+          $pck controls --target reference --n 3 --results "$RUNNER_TEMP/pck-results"
+          $pck report "$RUNNER_TEMP/pck-results"
+          cat "$RUNNER_TEMP/pck-results/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports
           path: |
             **/build/reports/
             **/build/test-results/
+            ${{ runner.temp }}/pck-results/
 
   dco:
     if: github.event_name == 'pull_request'

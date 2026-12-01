@@ -63,24 +63,30 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Against the reference system, `pck controls`, `pck run` for the controls, F1-S1 and F1-S2, and `pck report` work now; Fineract arrives in M2.
+> Implemented (M1): the `reference` target, the controls, F1-S1 and F1-S2. Apache Fineract®, MariaDB and replicas arrive in M2.
 
 Requirements: Java 21, Docker (for Testcontainers).
 
 ```bash
+# Build the pck command once
+./gradlew :pck-runner:installDist
+alias pck="$PWD/pck-runner/build/install/pck/bin/pck"
+
 # Run the negative and positive controls against the bundled reference system, 10 trials each
-./pck controls --target reference --n 10
+pck controls --target reference --n 10
 
-# Run one scenario 3,000 times against Apache Fineract® on PostgreSQL, 3 replicas
-./pck run F1-S2 --target fineract --db postgres --replicas 3 --n 3000
+# Run F1-S2 100 times against the reference system; the controls run first
+pck run F1-S2 --target reference --n 100
 
-# Build the report from raw results
-./pck report results/
+# Build summary.md from the raw results
+pck report results/
 ```
+
+In M2 the same command runs the Fineract study's cells, for example `pck run F1-S2 --target fineract --db postgres --replicas 3 --n 3000`.
 
 `pck controls` prints one line per control and exits 0 if both pass, or 3 if either fails: the run is then void, and `pck run` runs no scenario after a failed control. After passing controls, `pck run` prints the scenario's verdict and exits 0 if it holds, or 4 if it is refuted (the scenario's event occurred in at least one trial). Usage errors exit 1; features not implemented yet exit 2. Results go to `--results` (default `results/`). `pck report <dir>` judges every result file again from the file alone and writes `<dir>/summary.md`, one table per cell and run; it only reads the result files.
 
-Each run writes one CSV row per trial (`intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`) and a `summary.md` with, per scenario: event rate, 95% interval (Wilson, or rule-of-three for zero events), HTTP status distribution and verdict.
+Each run writes one CSV row per trial (`intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`). `pck report` turns them into a `summary.md` with, per scenario: event rate, 95% interval (Wilson, or rule-of-three for zero events) and verdict; the HTTP status distribution follows.
 
 ## Testing your own system
 

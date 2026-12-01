@@ -119,7 +119,7 @@ The code is free. Revenue comes from services built on it:
 
 | Milestone | Content | Done when |
 | --- | --- | --- |
-| M1 | `pck-core`, `pck-oracle`, `pck-faults` (lost response), `pck-runner`, `reference` adapter, C0, F1-S1–S3 | Both controls pass against `java-payment-service` |
+| M1 | `pck-core`, `pck-oracle`, `pck-faults` (lost response), `pck-runner`, `reference` adapter, C0, F1-S1–S3 | Both controls pass against `java-payment-service` (done 2026-12-01, #9) |
 | M2 | `fineract` adapter, F1-S4–S8, crash faults, 3 replicas, MariaDB | The Fineract study runs end to end with one command |
 | M3 | `generic-rest` adapter, seeded-defect mode for all adapters, `pck-report` polish | A third system tested with YAML only |
 | M4 | v1.0 release, documentation, repository made public with the Fineract study | Public tag and case-study page live |
