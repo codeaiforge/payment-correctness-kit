@@ -20,7 +20,7 @@ import java.util.function.Function;
  * Its verdict comes from the trials' ledger results alone (invariant 1).
  */
 public sealed interface Question extends Scenario
-        permits SameKeyConcurrent, LostResponseSameKey, SameKeyDifferentPayload, KillAfterClaim {
+        permits SameKeyConcurrent, LostResponseSameKey, SameKeyDifferentPayload, SameKeyAfterPurge, KillAfterClaim {
 
     /**
      * @param trials every trial of the run; at least one
@@ -49,6 +49,7 @@ public sealed interface Question extends Scenario
             case "F1-S1" -> Optional.of(faults -> new SameKeyConcurrent(SameKeyConcurrent.ATTEMPTS));
             case "F1-S2" -> Optional.of(LostResponseSameKey::new);
             case "F1-S4" -> Optional.of(faults -> new SameKeyDifferentPayload());
+            case "F1-S5" -> Optional.of(faults -> new SameKeyAfterPurge());
             case "F1-S6" -> Optional.of(faults -> new KillAfterClaim());
             default -> Optional.empty();
         };

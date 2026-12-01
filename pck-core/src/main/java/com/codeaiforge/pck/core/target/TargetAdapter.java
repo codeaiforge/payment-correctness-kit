@@ -57,6 +57,11 @@ public interface TargetAdapter extends AutoCloseable {
         return Optional.empty();
     }
 
+    /** @return the target's purge of processed idempotency keys, if it has one (ADR-0020) */
+    default Optional<KeyPurge> keyPurge(TargetHandle target) {
+        return Optional.empty();
+    }
+
     /** @return a switch for seeded-defect mode, if the target supports one */
     default Optional<IdempotencyBypass> idempotencyBypass() {
         return Optional.empty();

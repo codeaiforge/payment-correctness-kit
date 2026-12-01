@@ -49,6 +49,7 @@ public record Rule(
                     false,
                     "executed at most once with a definitive answer",
                     NO_NOTE),
+            new Rule(SameKeyAfterPurge.ID, TrialResult::duplicate, false, "executed at most once", NO_NOTE),
             new Rule(
                     KillAfterClaim.ID,
                     t -> t.duplicate()

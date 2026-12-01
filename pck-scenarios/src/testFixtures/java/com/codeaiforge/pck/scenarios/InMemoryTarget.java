@@ -13,6 +13,7 @@ import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.CrashPoint;
+import com.codeaiforge.pck.core.target.KeyPurge;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
@@ -52,6 +53,10 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     private boolean ignoreKeys;
     private int status = 201;
     private boolean stuckClaims;
+    private boolean keepKeysOnPurge;
+    private boolean noKeyPurge;
+    private boolean purgeFails;
+    private final Map<IntentId, String> keyOfIntent = new HashMap<>();
     private final Set<String> stuck = new HashSet<>();
     private AccountRef heldAccount;
     private IntentId claimedIntent;
@@ -74,6 +79,24 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     /** Defect: keys are not checked, as with idempotency switched off. */
     public synchronized InMemoryTarget ignoreKeys() {
         ignoreKeys = true;
+        return this;
+    }
+
+    /** For F1-S5: a purge reports success but the target still recognises the purged keys, so a late retry replays. */
+    public synchronized InMemoryTarget keepKeysOnPurge() {
+        keepKeysOnPurge = true;
+        return this;
+    }
+
+    /** A target without a key purge, on which F1-S5 cannot run. */
+    public synchronized InMemoryTarget withoutKeyPurge() {
+        noKeyPurge = true;
+        return this;
+    }
+
+    /** A purge whose record never disappears within its timeout. */
+    public synchronized InMemoryTarget purgeFails() {
+        purgeFails = true;
         return this;
     }
 
@@ -149,6 +172,9 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
         };
         CountDownLatch wait;
         synchronized (this) {
+            if (key != null) {
+                keyOfIntent.putIfAbsent(operation.intentId(), key);
+            }
             if (key != null && stuck.contains(key)) {
                 return new AttemptOutcome.HttpOutcome(425, Duration.ZERO);
             }
@@ -206,6 +232,25 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
         BigDecimal moved = operation.amount().amount().multiply(BigDecimal.valueOf(times));
         balances.merge(operation.account(), moved.negate(), BigDecimal::add);
         balances.merge(operation.counterparty().orElseThrow(), moved, BigDecimal::add);
+    }
+
+    /** A key purge that forgets the intent's key, unless {@link #keepKeysOnPurge()}. */
+    @Override
+    public synchronized Optional<KeyPurge> keyPurge(TargetHandle target) {
+        if (noKeyPurge) {
+            return Optional.empty();
+        }
+        return Optional.of((intent, timeout) -> {
+            synchronized (this) {
+                if (purgeFails) {
+                    return false;
+                }
+                if (!keepKeysOnPurge) {
+                    keys.remove(keyOfIntent.get(intent));
+                }
+                return true;
+            }
+        });
     }
 
     /**

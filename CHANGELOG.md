@@ -16,6 +16,7 @@ Becomes `0.2.0` (M2) when the maintainer tags it.
 
 - `pck controls` and `pck run`: `--endpoint`, and the cell flags `--db` and `--replicas` on `controls` too (ADR-0016). The cell id is derived from the flags, e.g. `fineract-postgres-r1-deposit`; the adapter is told the endpoint and how many trials the run sends.
 - `pck --target fineract` (ADR-0016).
+- `pck-scenarios`: F1-S5, a same-key retry after the target purged its processed keys through its own mechanism (`KeyPurge`, ADR-0020); it holds only if no trial executed twice. It runs only on a target with a key purge; on any other it is refused before the controls. The Fineract adapter runs Fineract's "Purge Processed Commands" job on demand, its threshold at 0 days.
 - `pck-scenarios`: F1-S6, a kill between claim and outcome through the target's crash point, then same-key retries; it holds only if no trial executed more than once, none was missed, and each got a definitive answer within 60 s. A scenario a target cannot run (no crash point) is refused before the controls (exit 1).
 - `pck-adapter-reference`: a crash point (ADR-0019): a share lock on `payment` holds the service between its claim and its commit; the service now sits behind HAProxy, so a restart keeps its address.
 - `pck-scenarios`: F1-S4, the same key reused with another payload (twice the amount, same accounts); it holds only if the key executed once, and its verdict counts how the second requests were answered: rejected (4xx), answered 2xx, other.

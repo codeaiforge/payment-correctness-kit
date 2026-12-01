@@ -16,6 +16,7 @@ import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.EnvironmentGuard;
+import com.codeaiforge.pck.core.target.KeyPurge;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
@@ -220,6 +221,12 @@ public final class FineractAdapter implements TargetAdapter {
     public CommitSignal commitSignal(TargetHandle target) {
         Endpoint e = endpoint();
         return new JdbcCommitSignal(own(target).readOnlyDataSource(), e.committedSql(), COMMIT_READ_INTERVAL);
+    }
+
+    /** Purges processed commands through Fineract's own job, its threshold at 0 days (ADR-0020). */
+    @Override
+    public Optional<KeyPurge> keyPurge(TargetHandle target) {
+        return Optional.of(new FineractKeyPurge(own(target)));
     }
 
     /** Kills the replica that claimed an operation, before its outcome (ADR-0018). */

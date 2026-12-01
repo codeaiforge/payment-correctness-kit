@@ -70,6 +70,9 @@ final class FineractTarget implements TargetHandle {
     private static final int STATS_PORT = 8404;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH);
     private static final Pattern RESOURCE_ID = Pattern.compile("\"resourceId\"\\s*:\\s*(\\d+)");
+    private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\\d+)");
+    private static final Pattern PURGE_JOB =
+            Pattern.compile("\"jobId\"\\s*:\\s*(\\d+)[^}]*\"displayName\"\\s*:\\s*\"Purge Processed Commands\"");
 
     /**
      * One trial's account. For a transfer, {@code id} is the funded source and {@code counterparty} the destination.
@@ -84,6 +87,8 @@ final class FineractTarget implements TargetHandle {
     private final String authorization;
     private final long clientId;
     private final Map<Endpoint, Queue<Account>> pools;
+    private boolean purgeConfigured;
+    private long purgeJobId;
 
     private FineractTarget(
             Network network,
@@ -278,6 +283,59 @@ final class FineractTarget implements TargetHandle {
             throw new IllegalStateException("interrupted while waiting for " + name, e);
         }
         throw new IllegalStateException(name + " did not become " + (up ? "up" : "down") + " within 5 minutes");
+    }
+
+    /**
+     * Runs Fineract's own "Purge Processed Commands" job once, with its threshold set to 0 days, so every processed
+     * command row, and with it every stored idempotency key, is deleted (ADR-0020). The job runs asynchronously; the
+     * caller waits for the rows to disappear.
+     */
+    synchronized void purgeProcessedCommands() {
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            if (!purgeConfigured) {
+                String config =
+                        call(http, "GET", "/configurations/name/purge-processed-commands-older-than-days", null);
+                Matcher id = ID.matcher(config);
+                if (!id.find()) {
+                    throw new IllegalStateException("no purge threshold setting in this Fineract: " + config);
+                }
+                call(http, "PUT", "/configurations/" + id.group(1), "{\"enabled\":true,\"value\":0}");
+                Matcher job = PURGE_JOB.matcher(call(http, "GET", "/jobs", null));
+                if (!job.find()) {
+                    throw new IllegalStateException("no \"Purge Processed Commands\" job in this Fineract");
+                }
+                purgeJobId = Long.parseLong(job.group(1));
+                purgeConfigured = true;
+            }
+            call(http, "POST", "/jobs/" + purgeJobId + "?command=executeJob", "{}");
+        }
+    }
+
+    private String call(HttpClient http, String method, String path, String body) {
+        HttpRequest request = HttpRequest.newBuilder(baseUri().resolve(CONTEXT + "/api/v1" + path))
+                .timeout(Duration.ofSeconds(60))
+                .header("Authorization", authorization)
+                .header("Fineract-Platform-TenantId", TENANT)
+                .header("Content-Type", "application/json")
+                .method(
+                        method,
+                        body == null
+                                ? HttpRequest.BodyPublishers.noBody()
+                                : HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+        try {
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() / 100 != 2) {
+                throw new IllegalStateException("Fineract " + method + " " + path + " answered " + response.statusCode()
+                        + ": " + response.body());
+            }
+            return response.body();
+        } catch (IOException e) {
+            throw new IllegalStateException("Fineract " + method + " " + path + " failed: " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted calling Fineract", e);
+        }
     }
 
     /** Connects as a role that may only read, so the database refuses writes whatever the driver does. */
