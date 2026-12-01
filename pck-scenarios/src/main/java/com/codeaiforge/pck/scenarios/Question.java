@@ -17,7 +17,8 @@ import java.util.function.Function;
  * A scenario that answers its catalogue question for a target, run only after both controls passed (invariant 3).
  * Its verdict comes from the trials' ledger results alone (invariant 1).
  */
-public sealed interface Question extends Scenario permits SameKeyConcurrent, LostResponseSameKey {
+public sealed interface Question extends Scenario
+        permits SameKeyConcurrent, LostResponseSameKey, SameKeyDifferentPayload {
 
     /**
      * @param trials every trial of the run; at least one
@@ -37,6 +38,7 @@ public sealed interface Question extends Scenario permits SameKeyConcurrent, Los
         return switch (id.value()) {
             case "F1-S1" -> Optional.of(faults -> new SameKeyConcurrent(SameKeyConcurrent.ATTEMPTS));
             case "F1-S2" -> Optional.of(LostResponseSameKey::new);
+            case "F1-S4" -> Optional.of(faults -> new SameKeyDifferentPayload());
             default -> Optional.empty();
         };
     }

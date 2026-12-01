@@ -15,6 +15,7 @@ Becomes `0.2.0` (M2) when the maintainer tags it.
 
 - `pck controls` and `pck run`: `--endpoint`, and the cell flags `--db` and `--replicas` on `controls` too (ADR-0016). The cell id is derived from the flags, e.g. `fineract-postgres-r1-deposit`; the adapter is told the endpoint and how many trials the run sends.
 - `pck --target fineract` (ADR-0016).
+- `pck-scenarios`: F1-S4, the same key reused with another payload (twice the amount, same accounts); it holds only if the key executed once, and its verdict counts how the second requests were answered: rejected (4xx), answered 2xx, other.
 - `pck-core`: `CrashPoint`, an optional target capability that kills the process holding a claim before its outcome and restarts it (ADR-0018). The Fineract adapter implements it: a row lock on the trial's account holds the business transaction after the claim, and the replica whose session waits on it is killed with SIGKILL and started again.
 - `pck --replicas <n>` on Apache Fineract®: n replicas on the shared database behind HAProxy round robin, at every replica level (ADR-0017). `versions.lock` pins `haproxy` (3.2-alpine).
 

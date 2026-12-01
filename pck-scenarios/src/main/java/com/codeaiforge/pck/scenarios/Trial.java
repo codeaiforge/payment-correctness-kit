@@ -67,6 +67,8 @@ final class Trial {
 
     private final TrialContext context;
     private final Intent intent;
+    // The intent attempts are sent for: the trial's own, or a second one that reuses its key (F1-S4).
+    private Intent current;
     private final LedgerOracle oracle;
     private final Map<AccountRef, Money> before;
     private final AttemptGate gate;
@@ -75,6 +77,7 @@ final class Trial {
     private Trial(TrialContext context, Intent intent, LedgerOracle oracle, Map<AccountRef, Money> before) {
         this.context = context;
         this.intent = intent;
+        this.current = intent;
         this.oracle = oracle;
         this.before = before;
         this.gate = new AttemptGate(context.intentLog(), context.clock());
@@ -97,11 +100,39 @@ final class Trial {
         return intent.intentId();
     }
 
-    /** Sends the next attempt to the context's endpoint. */
+    Operation operation() {
+        return intent.operation();
+    }
+
+    /**
+     * From now on, attempts are sent for {@code second}, which reuses this trial's key with another payload. It is
+     * logged before anything is sent for it (invariant 2). The trial's result stays the first intent's: its executions
+     * count both intents, and its drift expects the first intent alone to execute.
+     *
+     * @throws IllegalStateException if the trial's intent has no key to reuse
+     */
+    void reuseKey(Operation second) {
+        if (!(intent.keyPolicy() instanceof KeyPolicy.SameKey key)) {
+            throw new IllegalStateException("only a keyed intent's key can be reused: " + intent.keyPolicy());
+        }
+        current = new Intent(
+                second,
+                new KeyPolicy.ReusedKeyDifferentPayload(key.key(), intentId()),
+                context.clock().instant());
+        context.intentLog().record(current);
+    }
+
+    /** Sends the next attempt for the current intent to the context's endpoint. */
     Attempt send(Duration timeout) {
-        Attempt attempt = permit(attempts.size() + 1, timeout);
+        Attempt attempt = permit(attemptsOfCurrent() + 1, timeout);
         attempts.add(attempt);
         return attempt;
+    }
+
+    private int attemptsOfCurrent() {
+        return (int) attempts.stream()
+                .filter(a -> a.intentId().equals(current.intentId()))
+                .count();
     }
 
     /**
@@ -129,8 +160,9 @@ final class Trial {
      * reproduces its waits.
      */
     void retryUntilDefinitive() {
-        while (attempts.size() < MAX_ATTEMPTS && !attempts.getLast().outcome().definitive()) {
-            long bound = BACKOFF_BASE.toMillis() << (attempts.size() - 1);
+        while (attemptsOfCurrent() < MAX_ATTEMPTS
+                && !attempts.getLast().outcome().definitive()) {
+            long bound = BACKOFF_BASE.toMillis() << (attemptsOfCurrent() - 1);
             backOff(Duration.ofMillis(context.random().nextLong(bound)));
             send(CLIENT_TIMEOUT);
         }
@@ -170,11 +202,12 @@ final class Trial {
     }
 
     private Attempt permit(int number, Duration timeout) {
+        Intent sending = current;
         return gate.permit(
-                intentId(),
+                sending.intentId(),
                 number,
                 () -> context.adapter()
-                        .send(context.target(), context.endpoint(), intent.operation(), intent.keyPolicy(), timeout));
+                        .send(context.target(), context.endpoint(), sending.operation(), sending.keyPolicy(), timeout));
     }
 
     private static Attempt sent(Future<Attempt> attempt) {
@@ -190,14 +223,20 @@ final class Trial {
 
     /** Asks the ledger what happened. */
     TrialResult end() {
+        // The time to a definitive answer is the trial's own intent's.
+        List<Attempt> own =
+                attempts.stream().filter(a -> a.intentId().equals(intentId())).toList();
         Instant firstSent =
-                attempts.stream().map(Attempt::sentAt).min(Instant::compareTo).orElseThrow();
-        Optional<Duration> toAnswer = attempts.stream()
+                own.stream().map(Attempt::sentAt).min(Instant::compareTo).orElseThrow();
+        Optional<Duration> toAnswer = own.stream()
                 .filter(a -> a.outcome().definitive())
                 .map(a -> Duration.between(firstSent, a.sentAt()).plus(((HttpOutcome) a.outcome()).latency()))
                 .min(Duration::compareTo)
                 .filter(d -> d.compareTo(TrialResult.ANSWER_WITHIN) <= 0);
-        int executions = oracle.executions(List.of(intentId())).getOrDefault(intentId(), 0);
+        List<IntentId> ids = current == intent ? List.of(intentId()) : List.of(intentId(), current.intentId());
+        int executions = oracle.executions(ids).values().stream()
+                .mapToInt(Integer::intValue)
+                .sum();
         Operation operation = intent.operation();
         return new TrialResult(
                 intentId(),
