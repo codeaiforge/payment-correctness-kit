@@ -67,7 +67,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 | `pck-faults` | Fault injection: Toxiproxy (lost or delayed responses), container kill (crash), HAProxy (replicas); commit-event triggers | `pck-core`, Testcontainers, Toxiproxy client |
 | `pck-oracle` | Read-only JDBC oracle: duplicates, missed executions, ledger drift | `pck-core`, JDBC drivers |
 | `pck-scenarios` | F1 catalogue and controls | `pck-core`, `pck-faults` |
-| `pck-runner` | CLI (`pck`), run orchestration, seeds, raw CSV output | all above, picocli |
+| `pck-runner` | CLI (`pck`), run orchestration, seeds, raw CSV output | all above, picocli; adapters at runtime only (ADR-0009) |
 | `pck-report` | `summary.md`, intervals, figures | `pck-core` |
 | `pck-adapter-reference` | Adapter for `codeaiforge/java-payment-service` | `pck-core`, `pck-oracle`, Testcontainers, JDBC driver |
 | `pck-adapter-fineract` | Adapter for Apache Fineract® | `pck-core`, `pck-oracle`, Testcontainers, JDBC drivers |
@@ -77,9 +77,14 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 **Target adapter contract** (`pck-core`):
 
 1. `start()` — bring the system up (Compose) or attach to a URL; expose the commit-event signal used by fault triggers.
-2. `send(endpoint, Operation, KeyPolicy)` — submit one business operation to `endpoint`: the target's own base URI, or the fault proxy in front of it (ADR-0008); return the raw HTTP outcome.
-3. `oracle()` — read-only queries returning executions per `intent_id` and balances per account.
-4. `bypassIdempotency()` (optional) — enables seeded-defect mode.
+2. `operation(intentId)` — a valid operation for this target, with accounts it knows and an amount it accepts; scenarios know no target, so they take their operations from here (ADR-0010).
+3. `send(endpoint, Operation, KeyPolicy)` — submit one business operation to `endpoint`: the target's own base URI, or the fault proxy in front of it (ADR-0008); return the raw HTTP outcome.
+4. `oracle()` — read-only queries returning executions per `intent_id` and balances per account.
+5. `bypassIdempotency()` (optional) — enables seeded-defect mode.
+
+The runner finds an adapter by its `name()` through `ServiceLoader`; each adapter registers itself in `META-INF/services` (ADR-0009).
+
+**Controls** (invariant 3): C0 passes only if every trial executed exactly once with zero drift; F1-S3 passes only if every trial shows a duplicate. Both run, each with the run's `--n` trials and their own result files, before any scenario; if either fails, the run is void (`pck` exits 3) and no scenario runs.
 
 ## 6. Design rules
 
@@ -134,4 +139,5 @@ The code is free. Revenue comes from services built on it:
 - Should F1-S5 run by default? It needs control of the target's purge job or clock.
 - Trademark search for "Payment Correctness Kit" in classes 9 and 42 before using the name in paid material.
 - The `generic-rest` YAML example in `README.md` has a balances query without a `currency` column, which the JDBC oracle requires. Add the column to the example, or let the YAML declare one currency for the target? Decide in M3, with the adapter.
+- Every M1 target is started by its adapter as local containers, so the runner marks it `TEST`. Attaching to an existing environment by URL (M3) must take the environment from a required `--environment` flag, never a default (invariant 7). Decide the flag with the `generic-rest` adapter.
 - Does MariaDB Connector/J refuse writes inside the oracle's read-only transaction (`setReadOnly(true)`, auto-commit off), as PostgreSQL does? Only PostgreSQL is tested. Add the same write-hidden-in-a-CTE integration test against MariaDB in M2.

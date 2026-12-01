@@ -4,12 +4,14 @@
  */
 package com.codeaiforge.pck.adapter.reference;
 
+import com.codeaiforge.pck.core.model.AccountRef;
 import com.codeaiforge.pck.core.model.AttemptOutcome;
 import com.codeaiforge.pck.core.model.AttemptOutcome.ConnectionFailed;
 import com.codeaiforge.pck.core.model.AttemptOutcome.HttpOutcome;
 import com.codeaiforge.pck.core.model.AttemptOutcome.TimedOut;
 import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
+import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.CommitSignal;
@@ -22,6 +24,7 @@ import com.codeaiforge.pck.core.target.TargetHandle;
 import com.codeaiforge.pck.oracle.JdbcCommitSignal;
 import com.codeaiforge.pck.oracle.JdbcLedgerOracle;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -29,6 +32,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Currency;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -90,6 +94,18 @@ public final class ReferenceAdapter implements TargetAdapter {
     public TargetHandle start(TargetConfig config) {
         EnvironmentGuard.requireNonProduction(config);
         return ReferenceTarget.start();
+    }
+
+    /** A transfer of 1.00 EUR from {@link #ACCOUNT} to {@link #COUNTERPARTY}. */
+    @Override
+    public Operation operation(TargetHandle target, IntentId intentId) {
+        own(target);
+        return new Operation(
+                intentId,
+                OperationKind.TRANSFER,
+                new AccountRef(ACCOUNT),
+                Optional.of(new AccountRef(COUNTERPARTY)),
+                new Money(new BigDecimal("1.00"), Currency.getInstance("EUR")));
     }
 
     @Override

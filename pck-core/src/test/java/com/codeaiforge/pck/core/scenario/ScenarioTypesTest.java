@@ -114,6 +114,11 @@ class ScenarioTypesTest {
         }
 
         @Override
+        public Operation operation(TargetHandle t, IntentId id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public AttemptOutcome send(TargetHandle t, URI endpoint, Operation o, KeyPolicy k, Duration timeout) {
             return new TimedOut(timeout);
         }

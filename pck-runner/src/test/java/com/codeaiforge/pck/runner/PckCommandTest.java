@@ -55,15 +55,22 @@ class PckCommandTest {
     }
 
     @Test
-    void controlsIsNotImplemented() {
-        Result r = run("controls", "--target", "reference");
-        assertThat(r.exit()).isEqualTo(2);
-        assertThat(r.err()).contains("not implemented yet (milestone M1)");
+    void anUnknownTargetIsAUsageErrorNamingTheKnownOnes() {
+        Result r = run("controls", "--target", "fineract");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("Unknown target: fineract (available: reference)");
     }
 
     @Test
-    void runValidatesThenIsNotImplemented() {
-        Result r = run("run", "F1-S2", "--target", "fineract", "--db", "mariadb", "--replicas", "3", "--n", "3000");
+    void runOnMariadbOrReplicasIsNotImplementedBeforeM2() {
+        Result r = run("run", "F1-S2", "--target", "reference", "--db", "mariadb", "--replicas", "3", "--n", "3000");
+        assertThat(r.exit()).isEqualTo(2);
+        assertThat(r.err()).contains("not implemented yet (milestone M2)");
+    }
+
+    @Test
+    void runOfAScenarioOtherThanTheControlsIsNotImplementedYet() {
+        Result r = run("run", "F1-S2", "--target", "reference");
         assertThat(r.exit()).isEqualTo(2);
         assertThat(r.err()).contains("not implemented yet (milestone M1)");
     }
@@ -79,6 +86,8 @@ class PckCommandTest {
                 "",
                 "bogus",
                 "controls",
+                "controls --target reference --n 0",
+                "run C0 --target bogus",
                 "run f1-s2 --target reference",
                 "run F2-S1 --target reference",
                 "run F1-S2 --target reference --n 0",

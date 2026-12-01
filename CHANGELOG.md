@@ -12,16 +12,19 @@ All notable changes to this project are documented here. The format follows [Kee
 - `pck-oracle`: read-only JDBC ledger oracle, each query in a read-only transaction.
 - `pck-scenarios`: F1 scenario catalogue (C0, F1-S1 to F1-S8) with C0 and F1-S3 as controls.
 - `pck-report`: Markdown summary renderer.
-- `pck-runner`: `pck` CLI with `list`; `controls`, `run` and `report` validate their arguments and exit 2 until M1. `TrialLoop` runs a scenario n times with derived seeds and one intent log; `ResultWriter` writes each run's CSV once and leaves it read-only.
+- `pck-runner`: `pck` CLI with `list`; `run` and `report` validate their arguments and exit 2 until implemented. `TrialLoop` runs a scenario n times with derived seeds and one intent log; `ResultWriter` writes each run's CSV once and leaves it read-only.
 - `pck-adapter-fineract`, `pck-adapter-generic-rest`: adapter stubs that refuse production targets; generic-rest loads and validates its YAML configuration.
 - `pck-architecture-tests`: ArchUnit rules for module boundaries, seeded randomness, injected time and no `double` in the model.
 - CI: build and DCO workflows; Dependabot for Gradle and GitHub Actions.
 - `pck-oracle`: `JdbcCommitSignal`, which reports an intent committed once a read-only query sees its row (ADR-0002, ADR-0007).
 - `pck-adapter-reference`: runs `java-payment-service` and its dependencies from the images pinned in `versions.lock`; sends payments, reads executions and balances as a read-only database role, signals commits, and has a seeded-defect bypass (ADR-0001 to ADR-0007).
 - `versions.lock`: every container image the kit runs, pinned by digest, read through `VersionsLock` in `pck-core`.
+- `pck-scenarios`: the controls. C0 (negative) passes only if every trial executed exactly once with zero drift; F1-S3 (positive) passes only if every trial shows a duplicate after a response lost after commit (ADR-0010).
+- `pck-runner`: `pck controls --target <name> [--n] [--results]` starts the target behind the fault proxy, runs both controls and writes their results; it exits 3 if either fails, which voids the run. `pck run` runs the controls first. Adapters are found by name through `ServiceLoader` (ADR-0009). The CLI logs warnings only, to stderr.
 - Build: Gradle 9.9.3, Java 21; SLF4J 2.0.20, Logback 1.6.8, JUnit 6.1.3, AssertJ 3.27.7, ArchUnit 1.5.1, Testcontainers 2.0.5, PostgreSQL JDBC 42.7.15, MariaDB Connector/J 4.0.0, picocli 4.7.7, Jackson 2.23.0, Spotless 8.12.0 with palantir-java-format 2.103.0.
 
 ### Changed
 
 - `TargetAdapter.send` takes the endpoint to send to, so attempts can go through the fault proxy (ADR-0008).
 - `TrialContext` carries that endpoint to each trial.
+- `TargetAdapter.operation` supplies a valid operation for the target, so scenarios know no target (ADR-0010).

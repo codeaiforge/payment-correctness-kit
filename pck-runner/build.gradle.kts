@@ -18,7 +18,14 @@ dependencies {
     implementation(project(":pck-report"))
     implementation(libs.picocli)
     runtimeOnly(libs.logback.classic)
+    // Found by name through ServiceLoader (ADR-0009); never referenced at compile time.
+    runtimeOnly(project(":pck-adapter-reference"))
+    testImplementation(testFixtures(project(":pck-scenarios")))
 }
 
 // Run from the jar, so `pck --version` reads Implementation-Version from its manifest.
 tasks.named<JavaExec>("run") { classpath = files(tasks.jar) + configurations.runtimeClasspath.get() }
+
+testing {
+    suites { named<JvmTestSuite>("integrationTest") { dependencies { implementation(libs.picocli) } } }
+}

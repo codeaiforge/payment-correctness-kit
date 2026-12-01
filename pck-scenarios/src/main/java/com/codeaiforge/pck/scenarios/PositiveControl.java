@@ -1,0 +1,76 @@
+/*
+ * Copyright 2026 CodeAIForge
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.codeaiforge.pck.scenarios;
+
+import com.codeaiforge.pck.core.model.KeyPolicy;
+import com.codeaiforge.pck.core.model.ScenarioId;
+import com.codeaiforge.pck.core.scenario.Family;
+import com.codeaiforge.pck.core.scenario.TrialContext;
+import com.codeaiforge.pck.core.scenario.TrialResult;
+import com.codeaiforge.pck.faults.Fault;
+import com.codeaiforge.pck.faults.FaultInjector;
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * F1-S3, the positive control: no key, the response lost after commit, then a retry. Without a key the retry is a new
+ * operation to the target, so the ledger must show a duplicate in every trial; a trial without one means the oracle
+ * or the fault cannot be trusted to see what the scenarios look for.
+ *
+ * <p>The retry is sent only after the injector reports the commit (invariant 4). A trial whose commit is not
+ * observed still retries and is judged by the ledger alone, where it shows no duplicate and fails the control.
+ */
+public final class PositiveControl implements Control {
+
+    static final ScenarioId ID = new ScenarioId("F1-S3");
+    static final Duration LOST_ATTEMPT_TIMEOUT = Duration.ofSeconds(3);
+    static final Duration COMMIT_TIMEOUT = Duration.ofSeconds(10);
+    static final Duration RETRY_TIMEOUT = Duration.ofSeconds(10);
+
+    private final FaultInjector faults;
+
+    /** @param faults the injector in front of the endpoint the trial sends to */
+    public PositiveControl(FaultInjector faults) {
+        this.faults = Objects.requireNonNull(faults, "faults must not be null");
+    }
+
+    @Override
+    public ScenarioId id() {
+        return ID;
+    }
+
+    @Override
+    public Family family() {
+        return Family.F1;
+    }
+
+    @Override
+    public String question() {
+        return ScenarioCatalog.find(ID).orElseThrow().question();
+    }
+
+    @Override
+    public TrialResult runTrial(TrialContext context) {
+        Trial trial = Trial.begin(context, id -> new KeyPolicy.NoKey());
+        faults.arm(new Fault.LostResponseAfterCommit(), trial.intentId());
+        try {
+            trial.send(LOST_ATTEMPT_TIMEOUT);
+            faults.awaitTriggered(COMMIT_TIMEOUT);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while waiting for the commit", e);
+        } finally {
+            faults.disarm();
+        }
+        trial.send(RETRY_TIMEOUT);
+        return trial.end();
+    }
+
+    @Override
+    public Result judge(List<TrialResult> trials) {
+        return Trial.judge(ID, trials, "show a duplicate", TrialResult::duplicate);
+    }
+}

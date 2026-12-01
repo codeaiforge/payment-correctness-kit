@@ -4,13 +4,28 @@
  */
 package com.codeaiforge.pck.runner;
 
+import com.codeaiforge.pck.core.model.CellId;
 import com.codeaiforge.pck.core.model.ScenarioId;
+import com.codeaiforge.pck.core.scenario.Verdict;
+import com.codeaiforge.pck.core.target.Environment;
+import com.codeaiforge.pck.core.target.TargetAdapter;
+import com.codeaiforge.pck.core.target.TargetConfig;
+import com.codeaiforge.pck.core.target.TargetHandle;
+import com.codeaiforge.pck.faults.FaultProxy;
+import com.codeaiforge.pck.faults.ToxiproxyFaultInjector;
+import com.codeaiforge.pck.scenarios.Control;
 import com.codeaiforge.pck.scenarios.ScenarioCatalog;
 import com.codeaiforge.pck.scenarios.ScenarioDescriptor;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.ServiceLoader;
 import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -21,7 +36,9 @@ import picocli.CommandLine.Spec;
 
 /**
  * The {@code pck} command line. Exit codes: {@value #OK} success, {@value #USAGE} usage error, {@value
- * #NOT_IMPLEMENTED} not implemented yet.
+ * #NOT_IMPLEMENTED} not implemented yet, {@value #CONTROLS_FAILED} a control failed and the run is void.
+ *
+ * <p>Adapters are found by name with {@link ServiceLoader} (ADR-0009): the runner never references an adapter class.
  */
 @Command(
         name = "pck",
@@ -40,6 +57,7 @@ public final class PckCommand implements Runnable {
     static final int OK = 0;
     static final int USAGE = 1;
     static final int NOT_IMPLEMENTED = 2;
+    static final int CONTROLS_FAILED = 3;
 
     @Spec
     CommandSpec spec;
@@ -61,6 +79,66 @@ public final class PckCommand implements Runnable {
     static int notImplemented(CommandSpec spec, String milestone) {
         spec.commandLine().getErr().println("not implemented yet (milestone " + milestone + ")");
         return NOT_IMPLEMENTED;
+    }
+
+    /**
+     * @return the adapter registered under {@code name}; every other one found is closed
+     * @throws ParameterException if none is
+     */
+    static TargetAdapter adapter(CommandSpec spec, String name) {
+        List<TargetAdapter> all = ServiceLoader.load(TargetAdapter.class).stream()
+                .map(ServiceLoader.Provider::get)
+                .toList();
+        TargetAdapter found = null;
+        for (TargetAdapter a : all) {
+            if (found == null && a.name().equals(name)) {
+                found = a;
+            } else {
+                a.close();
+            }
+        }
+        if (found == null) {
+            throw new ParameterException(
+                    spec.commandLine(),
+                    "Unknown target: " + name + " (available: "
+                            + all.stream().map(TargetAdapter::name).sorted().collect(Collectors.joining(", "))
+                            + ")");
+        }
+        return found;
+    }
+
+    /**
+     * Starts the target behind a fault proxy, runs both controls, and prints each result.
+     *
+     * @return {@value #OK} if both passed, {@value #CONTROLS_FAILED} if the run is void
+     */
+    static int runControls(CommandSpec spec, TargetAdapter adapter, int n, Path results) throws IOException {
+        Clock clock = Clock.systemUTC();
+        CellId cell = new CellId(adapter.name() + "-postgres-r1");
+        // ponytail: every M1 target is containers its adapter starts itself, so TEST. Attaching to a URL (M3) must
+        // take the environment from a required flag, never a default.
+        TargetConfig config = new TargetConfig(adapter.name(), Environment.TEST, Map.of());
+        try (adapter;
+                TargetHandle handle = adapter.start(config);
+                FaultProxy proxy = FaultProxy.start(handle.baseUri())) {
+            ControlGate.Outcome outcome = ControlGate.run(
+                    new TrialLoop(clock),
+                    new TrialLoop.Target(adapter, handle, proxy.uri()),
+                    new ToxiproxyFaultInjector(proxy, adapter.commitSignal(handle)),
+                    cell,
+                    n,
+                    results,
+                    ResultWriter.runLabel(clock));
+            PrintWriter out = spec.commandLine().getOut();
+            for (Control.Result r : outcome.results()) {
+                out.printf("%-6s %-4s %s%n", r.id().value(), r.passed() ? "pass" : "FAIL", r.evidence());
+            }
+            out.printf("results: %s%n", results.resolve("<scenario>").resolve(cell.value()));
+            out.flush();
+            Optional<Verdict.Void> voided = outcome.voided();
+            voided.ifPresent(v -> spec.commandLine().getErr().println("VOID: " + v.reason()));
+            return voided.isPresent() ? CONTROLS_FAILED : OK;
+        }
     }
 
     /** Reads the version from the jar manifest. */
@@ -102,9 +180,18 @@ public final class PckCommand implements Runnable {
         @Option(names = "--target", required = true, description = "Target adapter name.")
         String target;
 
+        @Option(names = "--n", defaultValue = "1", description = "Trials per control, >= 1.")
+        int n;
+
+        @Option(names = "--results", defaultValue = "results", description = "Results directory.")
+        Path results;
+
         @Override
-        public Integer call() {
-            return notImplemented(spec, "M1");
+        public Integer call() throws IOException {
+            if (n < 1) {
+                throw new ParameterException(spec.commandLine(), "--n must be >= 1: " + n);
+            }
+            return runControls(spec, adapter(spec, target), n, results);
         }
     }
 
@@ -133,11 +220,14 @@ public final class PckCommand implements Runnable {
         @Option(names = "--replicas", defaultValue = "1", description = "Target replicas, >= 1.")
         int replicas;
 
-        @Option(names = "--n", defaultValue = "1", description = "Trials, >= 1.")
+        @Option(names = "--n", defaultValue = "1", description = "Trials, >= 1; the controls run as many.")
         int n;
 
+        @Option(names = "--results", defaultValue = "results", description = "Results directory.")
+        Path results;
+
         @Override
-        public Integer call() {
+        public Integer call() throws IOException {
             if (ScenarioCatalog.find(scenario).isEmpty()) {
                 throw new ParameterException(spec.commandLine(), "Unknown scenario: " + scenario.value());
             }
@@ -147,7 +237,17 @@ public final class PckCommand implements Runnable {
             if (replicas < 1) {
                 throw new ParameterException(spec.commandLine(), "--replicas must be >= 1: " + replicas);
             }
-            return notImplemented(spec, "M1");
+            TargetAdapter adapter = adapter(spec, target);
+            if (db != Db.POSTGRES || replicas != 1) {
+                adapter.close();
+                return notImplemented(spec, "M2");
+            }
+            if (!ScenarioCatalog.find(scenario).orElseThrow().control()) {
+                adapter.close();
+                return notImplemented(spec, "M1");
+            }
+            // The scenario is a control: running the controls runs it. Other scenarios follow the gate once it passed.
+            return runControls(spec, adapter, n, results);
         }
     }
 

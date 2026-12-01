@@ -37,7 +37,7 @@ Integration tests need Docker. Never mark a task done without running `./gradlew
 | `pck-faults` | `pck-core`, Testcontainers, Toxiproxy client |
 | `pck-oracle` | `pck-core`, JDBC drivers |
 | `pck-scenarios` | `pck-core`, `pck-faults` |
-| `pck-runner` | all core modules, picocli |
+| `pck-runner` | all core modules, picocli; adapters at runtime only, found through `ServiceLoader` (ADR-0009) |
 | `pck-report` | `pck-core` |
 | `pck-adapter-*` | `pck-core`, `pck-oracle`, Testcontainers, the target database's JDBC driver (plus the target's client library if needed; `generic-rest` may use Jackson YAML) |
 | `pck-architecture-tests` | all modules, test scope only; never published |

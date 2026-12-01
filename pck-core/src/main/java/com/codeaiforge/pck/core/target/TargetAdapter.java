@@ -5,6 +5,7 @@
 package com.codeaiforge.pck.core.target;
 
 import com.codeaiforge.pck.core.model.AttemptOutcome;
+import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Operation;
 import java.net.URI;
@@ -25,6 +26,15 @@ public interface TargetAdapter extends AutoCloseable {
      * first.
      */
     TargetHandle start(TargetConfig config);
+
+    /**
+     * A valid operation for this target: accounts it knows and an amount it accepts. Scenarios know no target, so
+     * they take their operations from here (ADR-0010). Two calls with the same arguments return equal operations.
+     *
+     * @param target the started target
+     * @param intentId the identity the operation carries
+     */
+    Operation operation(TargetHandle target, IntentId intentId);
 
     /**
      * Sends one attempt and returns what was observed. The outcome is recorded, never used as a verdict.

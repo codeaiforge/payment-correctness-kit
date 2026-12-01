@@ -135,6 +135,11 @@ class TrialLoopTest {
         }
 
         @Override
+        public Operation operation(TargetHandle t, IntentId id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public AttemptOutcome send(TargetHandle t, URI e, Operation o, KeyPolicy k, Duration timeout) {
             throw new UnsupportedOperationException();
         }

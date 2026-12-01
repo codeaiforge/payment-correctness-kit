@@ -5,6 +5,7 @@
 package com.codeaiforge.pck.adapter.fineract;
 
 import com.codeaiforge.pck.core.model.AttemptOutcome;
+import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.target.CommitSignal;
@@ -36,6 +37,11 @@ public final class FineractAdapter implements TargetAdapter {
     @Override
     public TargetHandle start(TargetConfig config) {
         EnvironmentGuard.requireNonProduction(config);
+        throw new UnsupportedOperationException(NOT_YET);
+    }
+
+    @Override
+    public Operation operation(TargetHandle target, IntentId intentId) {
         throw new UnsupportedOperationException(NOT_YET);
     }
 

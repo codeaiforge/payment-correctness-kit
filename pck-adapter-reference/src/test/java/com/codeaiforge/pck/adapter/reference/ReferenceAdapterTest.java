@@ -10,10 +10,12 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.target.Environment;
+import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
+import java.util.ServiceLoader;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -24,6 +26,13 @@ class ReferenceAdapterTest {
     static final IntentId INTENT = new IntentId(new UUID(0x4000L, 1));
 
     final ReferenceAdapter adapter = new ReferenceAdapter();
+
+    @Test
+    void isFoundByNameThroughServiceLoader() {
+        assertThat(ServiceLoader.load(TargetAdapter.class).stream()
+                        .map(p -> p.type().getName()))
+                .containsExactly(ReferenceAdapter.class.getName());
+    }
 
     @Test
     void refusesProductionBeforeAnythingElse() {

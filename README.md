@@ -63,13 +63,13 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Planned interface; implemented in milestones M1–M2.
+> `pck controls` works against the reference system; `pck run` for scenarios other than the controls and `pck report` arrive with the rest of M1, and Fineract in M2.
 
 Requirements: Java 21, Docker (for Testcontainers).
 
 ```bash
-# Run the negative and positive controls against the bundled reference system
-./pck controls --target reference
+# Run the negative and positive controls against the bundled reference system, 10 trials each
+./pck controls --target reference --n 10
 
 # Run one scenario 3,000 times against Apache Fineract® on PostgreSQL, 3 replicas
 ./pck run F1-S2 --target fineract --db postgres --replicas 3 --n 3000
@@ -78,15 +78,18 @@ Requirements: Java 21, Docker (for Testcontainers).
 ./pck report results/
 ```
 
+`pck controls` prints one line per control and exits 0 if both pass, or 3 if either fails: the run is then void, and `pck run` runs no scenario after a failed control. Usage errors exit 1; features not implemented yet exit 2. Results go to `--results` (default `results/`).
+
 Each run writes one CSV row per trial (`intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`) and a `summary.md` with, per scenario: event rate, 95% interval (Wilson, or rule-of-three for zero events), HTTP status distribution and verdict.
 
 ## Testing your own system
 
-The kit talks to a system only through a **target adapter**. An adapter provides three things:
+The kit talks to a system only through a **target adapter**. An adapter provides four things:
 
 1. **Start:** a Compose file or the URL of an existing environment.
-2. **Send:** how to submit one business operation, with or without an idempotency key.
-3. **Oracle query:** read-only SQL that returns executions per `intent_id` and account balances.
+2. **Operation:** a valid business operation for the system: accounts it knows, an amount it accepts.
+3. **Send:** how to submit one business operation, with or without an idempotency key.
+4. **Oracle query:** read-only SQL that returns executions per `intent_id` and account balances.
 
 Simple REST systems need no code, only a YAML file:
 
