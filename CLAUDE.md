@@ -39,7 +39,7 @@ Integration tests need Docker. Never mark a task done without running `./gradlew
 | `pck-scenarios` | `pck-core`, `pck-faults` |
 | `pck-runner` | all core modules, picocli |
 | `pck-report` | `pck-core` |
-| `pck-adapter-*` | `pck-core` only (plus the target's client library if needed; `generic-rest` may use Jackson YAML) |
+| `pck-adapter-*` | `pck-core`, `pck-oracle`, Testcontainers, the target database's JDBC driver (plus the target's client library if needed; `generic-rest` may use Jackson YAML) |
 | `pck-architecture-tests` | all modules, test scope only; never published |
 
 Adapters never import from other adapters or from core internals (`..internal..` packages). ArchUnit tests in `pck-architecture-tests` enforce this; do not disable or weaken them.

@@ -69,9 +69,9 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 | `pck-scenarios` | F1 catalogue and controls | `pck-core`, `pck-faults` |
 | `pck-runner` | CLI (`pck`), run orchestration, seeds, raw CSV output | all above, picocli |
 | `pck-report` | `summary.md`, intervals, figures | `pck-core` |
-| `pck-adapter-reference` | Adapter for `codeaiforge/java-payment-service` | `pck-core` |
-| `pck-adapter-fineract` | Adapter for Apache Fineract® | `pck-core` |
-| `pck-adapter-generic-rest` | YAML-configured REST adapter | `pck-core`, Jackson YAML |
+| `pck-adapter-reference` | Adapter for `codeaiforge/java-payment-service` | `pck-core`, `pck-oracle`, Testcontainers, JDBC driver |
+| `pck-adapter-fineract` | Adapter for Apache Fineract® | `pck-core`, `pck-oracle`, Testcontainers, JDBC drivers |
+| `pck-adapter-generic-rest` | YAML-configured REST adapter | `pck-core`, `pck-oracle`, Jackson YAML, JDBC drivers |
 | `pck-architecture-tests` | ArchUnit rules enforcing these boundaries (test-only, not published) | all modules (test scope) |
 
 **Target adapter contract** (`pck-core`):
