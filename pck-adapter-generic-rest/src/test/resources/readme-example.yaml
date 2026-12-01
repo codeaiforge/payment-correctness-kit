@@ -1,0 +1,15 @@
+# targets/my-psp.yaml (illustrative)
+target: my-psp
+start:
+  compose: ./docker-compose.yml
+operation:
+  method: POST
+  path: /v1/payments
+  idempotencyHeader: Idempotency-Key
+  body: '{"amount": {{amount}}, "currency": "EUR", "reference": "{{intent_id}}"}'
+oracle:
+  datasource: jdbc:postgresql://localhost:5432/psp
+  executions: >
+    SELECT reference AS intent_id, count(*) AS executions
+    FROM payments WHERE status <> 'REVERSED' GROUP BY reference
+  balances: SELECT account_id, balance FROM accounts
