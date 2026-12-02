@@ -271,7 +271,7 @@ flowchart LR
     class oracle ledger
 ```
 
-Decisions: [ADR-0011](../adr/0011-fineract-images-are-built-in-the-study-repository.md) to [ADR-0018](../adr/0018-a-crash-point-kills-the-claimant-inside-a-held-window.md). The Fineract image in `versions.lock` is interim, Apache's image of the commit after the study's pinned one, until the study publishes its own build.
+Decisions: [ADR-0011](../adr/0011-fineract-images-are-built-in-the-study-repository.md) to [ADR-0018](../adr/0018-a-crash-point-kills-the-claimant-inside-a-held-window.md). The Fineract images in `versions.lock` are the study's own builds of its pinned commit: `fineract`, and `fineract-seeded-defect` with the idempotency check removed (#14).
 
 ## 7. What the verdict trusts
 
