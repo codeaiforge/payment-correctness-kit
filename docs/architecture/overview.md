@@ -69,7 +69,7 @@ flowchart TB
 
 ## 2. A run, end to end
 
-`pck run <scenario> --target <name> [--endpoint …] [--replicas …] --n <n>` ([ADR-0016](../adr/0016-a-cell-is-named-by-pck-flags.md)). The controls always run first, on the same cell, with the same `n` (invariant 3). `pck controls` is the same flow without the scenario.
+`pck run <scenario> --target <name> [--db …] [--replicas …] [--endpoint …] [--seeded-defect] --n <n>` ([ADR-0016](../adr/0016-a-cell-is-named-by-pck-flags.md), [ADR-0024](../adr/0024-seeded-defect-is-a-cli-flag-with-its-own-cell.md)). The controls always run first, on the same cell, with the same `n` (invariant 3). `pck controls` is the same flow without the scenario.
 
 ```mermaid
 sequenceDiagram
@@ -86,7 +86,10 @@ sequenceDiagram
     User->>CLI: pck run F1-S2 --target fineract --endpoint deposit --n 3000
     CLI->>CLI: check flags, derive the cell id
     CLI->>Adapter: find by name (ServiceLoader)
-    CLI->>Adapter: start(TargetConfig: TEST, trials, replicas, endpoint)
+    opt --seeded-defect
+        CLI->>Adapter: idempotencyBypass().enable(), before the start
+    end
+    CLI->>Adapter: start(TargetConfig: TEST, trials, db, replicas, endpoint)
     Adapter->>Adapter: EnvironmentGuard: TEST or STAGING only (invariant 7)
     Adapter->>Target: start containers from versions.lock
     Adapter-->>CLI: TargetHandle (base URI)

@@ -91,4 +91,34 @@ class LostResponseSameKeyIT {
                                     .startsWith("0/2 trials executed at most once with a definitive answer"));
         }
     }
+
+    @Test
+    void seededDefectThroughTheCliPassesTheControlsAndIsRefutedInItsOwnCell() throws IOException {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        CommandLine cmd = PckCommand.commandLine();
+        cmd.setOut(new PrintWriter(out, true));
+        cmd.setErr(new PrintWriter(err, true));
+
+        int exit = cmd.execute(
+                "run",
+                "F1-S2",
+                "--target",
+                "reference",
+                "--seeded-defect",
+                "--n",
+                "2",
+                "--results",
+                results.toString());
+
+        assertThat(exit).as(out + "\n" + err).isEqualTo(4);
+        assertThat(out.toString())
+                .contains("C0     pass")
+                .contains("F1-S3  pass")
+                .contains("F1-S2  REFUTED");
+        assertThat(results.resolve("F1-S2").resolve("reference-postgres-r1-seeded-defect"))
+                .as("never mixed with the cell's real results")
+                .isDirectory();
+        assertThat(results.resolve("F1-S2").resolve("reference-postgres-r1")).doesNotExist();
+    }
 }

@@ -88,7 +88,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 
 **The Fineract adapter** drives Apache Fineract® at the study's pinned commit, from images the study repository builds and `versions.lock` pins by digest (ADR-0011). One cell runs one of three endpoints, named in its id: loan repayment, savings deposit or account transfer (ADR-0013). Every request carries the intent id as its payment detail's `receiptNumber`, never as `externalId`, which Fineract keeps unique (ADR-0012). Each trial takes a fresh account from a pool created through the API when the target starts (ADR-0014). Fineract runs on PostgreSQL 16 or MariaDB 11.8, the latter with Fineract's own server settings, snapshot isolation off (ADR-0022). One or three Fineract replicas share the database behind HAProxy round robin, HAProxy included at one replica too (ADR-0017). The adapter talks to Fineract only over HTTP and reads its ledger only through the oracle's read-only role; it never writes to Fineract's database.
 
-**Cells** (ADR-0016): `pck controls` and `pck run` take the same cell flags, `--target`, `--db`, `--replicas` and `--endpoint`, and name the cell from them: `<target>-<db>-r<replicas>`, then `-<endpoint>` if given. The adapter is told the endpoint and `trials`, the operations the run will ask for. Timeout and retry policy are not flags: no cell can change them.
+**Cells** (ADR-0016): `pck controls` and `pck run` take the same cell flags, `--target`, `--db`, `--replicas` and `--endpoint`, and name the cell from them: `<target>-<db>-r<replicas>`, then `-<endpoint>` if given, then `-seeded-defect` under `--seeded-defect` (ADR-0024). The adapter is told the endpoint and `trials`, the operations the run will ask for. Timeout and retry policy are not flags: no cell can change them.
 
 The runner finds an adapter by its `name()` through `ServiceLoader`; each adapter registers itself in `META-INF/services` (ADR-0009).
 
@@ -98,7 +98,7 @@ The runner finds an adapter by its `name()` through `ServiceLoader`; each adapte
 
 1. **Independent oracle.** Verdicts come from the ledger and the intent log only. The oracle uses its own read-only connection.
 2. **Controls first.** C0 and F1-S3 run before any scenario. A failed control voids the run.
-3. **Seeded-defect mode.** Each adapter can run F1-S2 with idempotency bypassed, to prove the oracle detects duplicates on that target.
+3. **Seeded-defect mode.** Each adapter can run F1-S2 with idempotency bypassed, to prove the oracle detects duplicates on that target: `pck run F1-S2 <cell flags> --seeded-defect`, whose cell id ends in `-seeded-defect`, so its results never mix with the cell's (ADR-0024).
 4. **Reproducible.** Image digests pinned in `versions.lock`; seed = first 8 bytes, big-endian signed `long`, of SHA-256 over the UTF-8 string `"<scenario_id>|<cell_id>|<run_index>"`, stored in every result row; results are never edited by hand.
 5. **Commit-triggered faults.** Faults fire on the system's commit event, never on a fixed delay.
 6. **No core changes for a new target.** A new system needs one adapter class or one YAML file.

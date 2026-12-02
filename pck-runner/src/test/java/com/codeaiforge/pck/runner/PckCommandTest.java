@@ -100,6 +100,8 @@ class PckCommandTest {
                 .containsEntry("replicas", "3")
                 .containsEntry("endpoint", "repayment");
         assertThat(cell.properties(10, false)).containsEntry("trials", "20");
+        cell.seededDefect = true;
+        assertThat(cell.id("fineract").value()).isEqualTo("fineract-mariadb-r3-repayment-seeded-defect");
     }
 
     @Test

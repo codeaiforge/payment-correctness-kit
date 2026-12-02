@@ -71,7 +71,7 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Implemented: the `reference` target, and the `fineract` target on PostgreSQL or MariaDB (`--db mariadb`) with one or more replicas; the controls, F1-S1, F1-S2, F1-S4, F1-S5 (Fineract only), F1-S6, F1-S7 (Fineract only) and F1-S8 (Fineract only). The seeded defect runs on both targets (on Fineract, the study's build with the idempotency check removed).
+> Implemented: the `reference` target, and the `fineract` target on PostgreSQL or MariaDB with one or three replicas; the controls and F1-S1 to F1-S8 (F1-S5, F1-S7 and F1-S8 on Fineract only); the seeded defect on both targets (on Fineract, the study's build with the idempotency check removed).
 
 Requirements: Java 21, Docker (for Testcontainers).
 
@@ -94,6 +94,12 @@ A cell is named by its flags (ADR-0016): `--target`, `--db`, `--replicas`, and f
 
 ```bash
 pck run F1-S2 --target fineract --endpoint repayment --n 3000
+
+# The same cell on MariaDB, three replicas: fineract-mariadb-r3-repayment
+pck run F1-S2 --target fineract --db mariadb --replicas 3 --endpoint repayment --n 3000
+
+# The seeded defect: Fineract with its idempotency check removed; results go to fineract-postgres-r1-repayment-seeded-defect
+pck run F1-S2 --target fineract --endpoint repayment --seeded-defect --n 100
 ```
 
 `pck controls` prints one line per control and exits 0 if both pass, or 3 if either fails: the run is then void, and `pck run` runs no scenario after a failed control. After passing controls, `pck run` prints the scenario's verdict and exits 0 if it holds, or 4 if it is refuted (the scenario's event occurred in at least one trial). Usage errors exit 1; features not implemented yet exit 2. Results go to `--results` (default `results/`). `pck report <dir>` judges every result file again from the file alone and writes `<dir>/summary.md`, one table per cell and run; it only reads the result files.

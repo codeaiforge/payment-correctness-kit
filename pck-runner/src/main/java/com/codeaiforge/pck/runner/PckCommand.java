@@ -9,6 +9,7 @@ import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.core.scenario.Verdict;
 import com.codeaiforge.pck.core.target.Environment;
+import com.codeaiforge.pck.core.target.IdempotencyBypass;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import com.codeaiforge.pck.core.target.TargetHandle;
@@ -141,6 +142,18 @@ public final class PckCommand implements Runnable {
         // take the environment from a required flag, never a default.
         TargetConfig config =
                 new TargetConfig(adapter.name(), Environment.TEST, cellOptions.properties(n, question.isPresent()));
+        if (cellOptions.seededDefect) {
+            Optional<IdempotencyBypass> bypass = adapter.idempotencyBypass();
+            if (bypass.isEmpty()) {
+                adapter.close();
+                spec.commandLine()
+                        .getErr()
+                        .println(adapter.name() + " has no seeded-defect mode; drop --seeded-defect");
+                return USAGE;
+            }
+            // Before the start: a target whose defect is a separate build chooses its image then (ADR-0024).
+            bypass.get().enable();
+        }
         TargetHandle handle;
         try {
             handle = adapter.start(config);
@@ -279,6 +292,12 @@ public final class PckCommand implements Runnable {
         int replicas;
 
         @Option(
+                names = "--seeded-defect",
+                description = "Run the target with its idempotency deliberately broken, to prove the oracle detects"
+                        + " duplicates; the cell id ends in -seeded-defect.")
+        boolean seededDefect;
+
+        @Option(
                 names = "--endpoint",
                 description = "The endpoint every trial uses, for targets with several (fineract: repayment, deposit,"
                         + " transfer).")
@@ -295,7 +314,8 @@ public final class PckCommand implements Runnable {
 
         CellId id(String adapterName) {
             return new CellId(adapterName + "-" + db.name().toLowerCase(Locale.ROOT) + "-r" + replicas
-                    + (endpoint == null ? "" : "-" + endpoint));
+                    + (endpoint == null ? "" : "-" + endpoint)
+                    + (seededDefect ? "-seeded-defect" : ""));
         }
 
         /**
