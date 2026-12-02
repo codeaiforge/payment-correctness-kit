@@ -109,14 +109,21 @@ final class FineractTarget implements TargetHandle {
         this.pools = pools;
     }
 
+    /** Starts the build under test; see {@link #start(Map, LocalDate, int, String)}. */
+    static FineractTarget start(Map<Endpoint, Integer> accounts, LocalDate today, int replicaCount) {
+        return start(accounts, today, replicaCount, "fineract");
+    }
+
     /**
      * Starts Fineract and creates the accounts.
      *
      * @param accounts how many fresh accounts each endpoint needs; one per trial
      * @param today the business date of every setup call
      * @param replicaCount Fineract instances behind HAProxy, {@code >= 1}
+     * @param image the {@code versions.lock} entry every replica runs: {@code fineract}, or {@code
+     *     fineract-seeded-defect} for the seeded-defect control (#14)
      */
-    static FineractTarget start(Map<Endpoint, Integer> accounts, LocalDate today, int replicaCount) {
+    static FineractTarget start(Map<Endpoint, Integer> accounts, LocalDate today, int replicaCount, String image) {
         if (replicaCount < 1) {
             throw new IllegalArgumentException("replicas must be >= 1: " + replicaCount);
         }
@@ -135,7 +142,7 @@ final class FineractTarget implements TargetHandle {
                 .withPassword(dbPassword);
         List<GenericContainer<?>> replicas = new ArrayList<>();
         for (int i = 1; i <= replicaCount; i++) {
-            replicas.add(replica(i, postgres.getUsername(), dbPassword, network));
+            replicas.add(replica(image, i, postgres.getUsername(), dbPassword, network));
         }
         GenericContainer<?> haproxy = new GenericContainer<>(DockerImageName.parse(VersionsLock.image("haproxy")))
                 .withNetwork(network)
@@ -506,8 +513,8 @@ final class FineractTarget implements TargetHandle {
         return "jdbc:postgresql://" + postgres.getHost() + ":" + postgres.getMappedPort(5432) + "/" + TENANT_DB;
     }
 
-    private static GenericContainer<?> replica(int i, String dbUser, String dbPassword, Network network) {
-        return new GenericContainer<>(DockerImageName.parse(VersionsLock.image("fineract")))
+    private static GenericContainer<?> replica(String image, int i, String dbUser, String dbPassword, Network network) {
+        return new GenericContainer<>(DockerImageName.parse(VersionsLock.image(image)))
                 .withNetwork(network)
                 .withNetworkAliases("fineract-" + i)
                 .withEnv("FINERACT_NODE_ID", Integer.toString(i))

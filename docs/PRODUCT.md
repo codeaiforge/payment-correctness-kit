@@ -80,7 +80,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 2. `operation(intentId)` — a valid operation for this target, with accounts it knows and an amount it accepts; scenarios know no target, so they take their operations from here (ADR-0010).
 3. `send(endpoint, Operation, KeyPolicy)` — submit one business operation to `endpoint`: the target's own base URI, or the fault proxy in front of it (ADR-0008); return the raw HTTP outcome.
 4. `oracle()` — read-only queries returning executions per `intent_id` and balances per account.
-5. `bypassIdempotency()` (optional) — enables seeded-defect mode.
+5. `bypassIdempotency()` (optional) — enables seeded-defect mode. The reference adapter switches on a running target (a fresh key per attempt); the Fineract adapter starts the study's build with the idempotency check removed (`fineract-seeded-defect` in `versions.lock`), so it is enabled before the target starts and refused after.
 6. `crashPoint()` (optional) — kills the process that claimed an operation, before its outcome, inside a window the target holds open, then restarts it (ADR-0018).
 7. `keyPurge()` (optional) — makes the target forget its processed keys through its own purge, for F1-S5 (ADR-0020).
 8. `batch()` (optional) — sends an operation as the only request of a batch the target runs in one enclosing transaction, and returns the status the target gave that request, for F1-S7 (ADR-0021).
@@ -127,8 +127,8 @@ The code is free. Revenue comes from services built on it:
 | Milestone | Version | Content | Done when |
 | --- | --- | --- | --- |
 | M1 | `v0.1.0` | `pck-core`, `pck-oracle`, `pck-faults` (lost response), `pck-runner`, `reference` adapter, C0, F1-S1–S3 | Both controls pass against `java-payment-service` (done 2026-12-01, #9) |
-| M2 | `v0.2.0` | `fineract` adapter, F1-S4–S8, crash faults, 3 replicas, MariaDB | The Fineract study runs end to end with one command |
-| M3 | `v0.3.0` | `generic-rest` adapter, seeded-defect mode for all adapters, `pck-report` polish | A third system tested with YAML only |
+| M2 | `v0.2.0` | `fineract` adapter, F1-S4–S8, crash faults, 3 replicas, MariaDB, seeded defect on Fineract (#14) | The Fineract study runs end to end with one command |
+| M3 | `v0.3.0` | `generic-rest` adapter, seeded-defect mode for the other adapters, `pck-report` polish | A third system tested with YAML only |
 | M4 | `v1.0.0` | v1.0 release, documentation, repository made public with the Fineract study | Public tag and case-study page live |
 
 Each milestone ends with its version's tag, created by the maintainer once the milestone's issues are closed and CI is green (CONTRIBUTING.md, Releases). The Fineract study pins the kit by tag: its `prereg-v1` follows `v0.2.0`.

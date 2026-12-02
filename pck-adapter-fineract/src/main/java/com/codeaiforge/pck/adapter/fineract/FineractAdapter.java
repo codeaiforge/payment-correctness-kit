@@ -17,6 +17,7 @@ import com.codeaiforge.pck.core.target.Batch;
 import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.EnvironmentGuard;
+import com.codeaiforge.pck.core.target.IdempotencyBypass;
 import com.codeaiforge.pck.core.target.KeyPurge;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
@@ -102,6 +103,8 @@ public final class FineractAdapter implements TargetAdapter {
     private final HttpClient http = HttpClient.newHttpClient();
     private final Clock clock;
     private Endpoint endpoint;
+    private boolean seededDefect;
+    private boolean started;
 
     /** For {@link java.util.ServiceLoader}; the endpoint comes from {@link #start}. */
     public FineractAdapter() {
@@ -149,7 +152,12 @@ public final class FineractAdapter implements TargetAdapter {
             throw new IllegalArgumentException("replicas must be >= 1: " + replicas);
         }
         this.endpoint = chosen;
-        return FineractTarget.start(Map.of(chosen, accounts), LocalDate.now(clock), replicas);
+        started = true;
+        return FineractTarget.start(
+                Map.of(chosen, accounts),
+                LocalDate.now(clock),
+                replicas,
+                seededDefect ? "fineract-seeded-defect" : "fineract");
     }
 
     /** A fresh account for every call (ADR-0014), moving {@link #AMOUNT}. */
@@ -310,6 +318,31 @@ public final class FineractAdapter implements TargetAdapter {
     @Override
     public Optional<CrashPoint> crashPoint(TargetHandle target) {
         return Optional.of(new FineractCrashPoint(own(target)));
+    }
+
+    /**
+     * Seeded-defect mode: the target runs the study's build with the idempotency check removed ({@code
+     * fineract-seeded-defect} in {@code versions.lock}), every replica of it. Fineract cannot switch on a running
+     * target, so the mode is chosen at {@link #start}: {@code enable()} after a start is refused, and {@code disable()}
+     * applies to the next start only.
+     */
+    @Override
+    public Optional<IdempotencyBypass> idempotencyBypass() {
+        return Optional.of(new IdempotencyBypass() {
+            @Override
+            public void enable() {
+                if (started) {
+                    throw new IllegalStateException(
+                            "the Fineract seeded defect is a separate image: enable it before the target starts");
+                }
+                seededDefect = true;
+            }
+
+            @Override
+            public void disable() {
+                seededDefect = false;
+            }
+        });
     }
 
     @Override
