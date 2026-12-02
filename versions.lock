@@ -19,10 +19,12 @@ wiremock=wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd5
 toxiproxy=ghcr.io/shopify/toxiproxy@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa
 
 # Apache Fineract® target (ADR-0011 to ADR-0015).
-# INTERIM: apache/fineract:22eeb26c8f2512b0ec317b4412288f95152d534f, Apache's image of the commit after a7ba252, which
-# differs from it in two unit-test files only. Replaced by ghcr.io/codeaiforge/fineract:<a7ba252> once the study builds it
-# (ADR-0011, codeaiforge/idempotency-study-fineract#5).
-fineract=apache/fineract@sha256:e49b3566d084ba83e53557e9bcad7748052a9a516165f78017b0a212eded3bb0
+# ghcr.io/codeaiforge/fineract:a7ba25277839265ffba896562533a0789daa4db6, built by the study's env/build.sh from the commit
+# its PROTOCOL.md §3 pins, with the MariaDB driver added (ADR-0011, codeaiforge/idempotency-study-fineract#5).
+fineract=ghcr.io/codeaiforge/fineract@sha256:1d5cf45d0e6eb9cb54b8b5defcbe8881edc5c4da9c1b4fea40fdd79b571e2f7e
+# ghcr.io/codeaiforge/fineract:a7ba25277839265ffba896562533a0789daa4db6-seeded-defect, the same build with the study's
+# patches/break-idempotency.patch applied; it differs from fineract in fineract-core's jar only (#14).
+fineract-seeded-defect=ghcr.io/codeaiforge/fineract@sha256:7f17b490e9989447b1b3ad4719836e89b7f7f9fed547f37ced87344ed4ea3594
 # postgres:16-alpine, the PostgreSQL major the study's PROTOCOL.md §3 names.
 fineract-postgres=postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
 # haproxy:3.2-alpine, the round-robin load balancer in front of several replicas (PROTOCOL.md §3, #17).
