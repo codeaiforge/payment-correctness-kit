@@ -75,6 +75,17 @@ final class Report {
                     .append(run.getKey().label())
                     .append("\n\n")
                     .append(SummaryMarkdown.render(summarise(run.getValue())));
+            List<String> stopped = new ArrayList<>();
+            for (Map.Entry<ScenarioId, Path> file : run.getValue().entrySet()) {
+                if (ResultReader.read(file.getValue()).isEmpty()) {
+                    stopped.add(file.getKey().value());
+                }
+            }
+            if (!stopped.isEmpty()) {
+                out.append("\nStopped before their first trial, no verdict: ")
+                        .append(String.join(", ", stopped))
+                        .append('\n');
+            }
         }
         return out.toString();
     }
@@ -93,8 +104,15 @@ final class Report {
             ScenarioId id = file.getKey();
             Rule rule = Rule.of(id).orElseThrow(() -> new IllegalStateException("no rule to judge " + file.getValue()));
             List<TrialResult> trials = ResultReader.read(file.getValue());
-            Rule.Outcome o = rule.apply(trials);
             boolean control = ScenarioCatalog.find(id).orElseThrow().control();
+            if (trials.isEmpty()) {
+                // The run stopped before its first trial: no verdict, listed under the table.
+                if (control) {
+                    failedControls.add(id.value() + " stopped");
+                }
+                continue;
+            }
+            Rule.Outcome o = rule.apply(trials);
             Verdict verdict;
             if (control) {
                 verdict = o.passed() ? new Verdict.Holds(o.evidence()) : new Verdict.Void(o.evidence());

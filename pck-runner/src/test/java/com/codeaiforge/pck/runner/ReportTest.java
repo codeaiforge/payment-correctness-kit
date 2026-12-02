@@ -130,6 +130,37 @@ class ReportTest {
                 .withMessageContaining("bad.csv:2: 2 attempts but 1 statuses");
     }
 
+    @Test
+    void aRunThatStoppedBeforeItsFirstTrialIsListedWithoutAVerdict() throws IOException {
+        String row = "\n00000000-0000-4000-8000-000000000001,1,201,%d,%s EUR,18,11\n";
+        write("C0/fineract-postgres-r3-deposit/r.csv", ResultWriter.HEADER + row.formatted(1, "0.00"));
+        write("F1-S3/fineract-postgres-r3-deposit/r.csv", ResultWriter.HEADER + row.formatted(2, "1.00"));
+        write("F1-S5/fineract-postgres-r3-deposit/r.csv", ResultWriter.HEADER + "\n");
+
+        String summary = Report.build(tmp);
+
+        assertThat(summary)
+                .contains("| C0 |")
+                .doesNotContain("| F1-S5 |")
+                .contains("Stopped before their first trial, no verdict: F1-S5");
+    }
+
+    @Test
+    void aControlThatStoppedVoidsTheRun() throws IOException {
+        String row = "\n00000000-0000-4000-8000-000000000001,1,201,%d,%s EUR,18,11\n";
+        write("C0/fineract-postgres-r1-deposit/r.csv", ResultWriter.HEADER + "\n");
+        write("F1-S3/fineract-postgres-r1-deposit/r.csv", ResultWriter.HEADER + row.formatted(2, "1.00"));
+        write("F1-S1/fineract-postgres-r1-deposit/r.csv", ResultWriter.HEADER + row.formatted(1, "0.00"));
+
+        assertThat(Report.build(tmp)).contains("controls failed: C0 stopped");
+    }
+
+    void write(String path, String content) throws IOException {
+        Path file = tmp.resolve(path);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
+    }
+
     /** Every result file's bytes and modification time. */
     static Map<Path, String> snapshot(Path dir) throws IOException {
         try (Stream<Path> files = Files.walk(dir)) {
