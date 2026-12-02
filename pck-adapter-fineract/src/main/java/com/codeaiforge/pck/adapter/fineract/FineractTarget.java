@@ -332,7 +332,10 @@ final class FineractTarget implements TargetHandle {
                 purgeJobId = Long.parseLong(job.group(1));
                 purgeConfigured = true;
             }
-            call(http, "POST", "/jobs/" + purgeJobId + "?command=executeJob", "{}");
+            // Fineract runs a job only on the node it is assigned to, node 1, so this call skips HAProxy's round robin.
+            GenericContainer<?> node1 = replicas.getFirst();
+            URI direct = URI.create("http://" + node1.getHost() + ":" + node1.getMappedPort(8080));
+            call(http, direct, "POST", "/jobs/" + purgeJobId + "?command=executeJob", "{}");
         }
     }
 
@@ -365,7 +368,11 @@ final class FineractTarget implements TargetHandle {
     }
 
     private String call(HttpClient http, String method, String path, String body) {
-        HttpRequest request = HttpRequest.newBuilder(baseUri().resolve(CONTEXT + "/api/v1" + path))
+        return call(http, baseUri(), method, path, body);
+    }
+
+    private String call(HttpClient http, URI base, String method, String path, String body) {
+        HttpRequest request = HttpRequest.newBuilder(base.resolve(CONTEXT + "/api/v1" + path))
                 .timeout(Duration.ofSeconds(60))
                 .header("Authorization", authorization)
                 .header("Fineract-Platform-TenantId", TENANT)
