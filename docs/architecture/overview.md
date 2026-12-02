@@ -255,7 +255,7 @@ flowchart LR
     ha --> r1["Fineract 1"]
     ha --> r2["Fineract 2"]
     ha --> r3["Fineract 3"]
-    r1 --> pg[("PostgreSQL 16<br/>fineract_default")]
+    r1 --> pg[("PostgreSQL 16 or MariaDB 11.8<br/>fineract_default")]
     r2 --> pg
     r3 --> pg
     oracle["oracle, commit and claim signals<br/>role pck_oracle, SELECT only"] --> pg
@@ -271,7 +271,7 @@ flowchart LR
     class oracle ledger
 ```
 
-Decisions: [ADR-0011](../adr/0011-fineract-images-are-built-in-the-study-repository.md) to [ADR-0018](../adr/0018-a-crash-point-kills-the-claimant-inside-a-held-window.md). The Fineract images in `versions.lock` are the study's own builds of its pinned commit: `fineract`, and `fineract-seeded-defect` with the idempotency check removed (#14).
+Decisions: [ADR-0011](../adr/0011-fineract-images-are-built-in-the-study-repository.md) to [ADR-0018](../adr/0018-a-crash-point-kills-the-claimant-inside-a-held-window.md), and [ADR-0022](../adr/0022-fineract-runs-on-mariadb-as-its-own-setup-configures-it.md) for MariaDB. The Fineract images in `versions.lock` are the study's own builds of its pinned commit: `fineract`, and `fineract-seeded-defect` with the idempotency check removed (#14).
 
 ## 7. What the verdict trusts
 

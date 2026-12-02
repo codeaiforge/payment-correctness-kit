@@ -248,10 +248,6 @@ public final class PckCommand implements Runnable {
             }
             cell.validate(spec);
             TargetAdapter adapter = adapter(spec, cell.target);
-            if (!cell.implemented()) {
-                adapter.close();
-                return notImplemented(spec, "M2");
-            }
             return runControlsThen(spec, adapter, cell, n, results, Optional.empty());
         }
     }
@@ -297,11 +293,6 @@ public final class PckCommand implements Runnable {
             }
         }
 
-        /** MariaDB arrives in M2 (#16). */
-        boolean implemented() {
-            return db == Db.POSTGRES;
-        }
-
         CellId id(String adapterName) {
             return new CellId(adapterName + "-" + db.name().toLowerCase(Locale.ROOT) + "-r" + replicas
                     + (endpoint == null ? "" : "-" + endpoint));
@@ -309,12 +300,13 @@ public final class PckCommand implements Runnable {
 
         /**
          * What the adapter is told: {@code trials}, how many operations the run will ask it for (both controls, then
-         * the scenario, {@code n} each), {@code replicas}, and {@code endpoint} if given. An adapter refuses what it
+         * the scenario, {@code n} each), {@code db}, {@code replicas}, and {@code endpoint} if given. An adapter refuses what it
          * cannot honour.
          */
         Map<String, String> properties(int n, boolean scenario) {
             Map<String, String> p = new HashMap<>();
             p.put("trials", Integer.toString(n * (2 + (scenario ? 1 : 0))));
+            p.put("db", db.name().toLowerCase(Locale.ROOT));
             p.put("replicas", Integer.toString(replicas));
             if (endpoint != null) {
                 p.put("endpoint", endpoint);
@@ -350,10 +342,6 @@ public final class PckCommand implements Runnable {
             }
             cell.validate(spec);
             TargetAdapter adapter = adapter(spec, cell.target);
-            if (!cell.implemented()) {
-                adapter.close();
-                return notImplemented(spec, "M2");
-            }
             // A control is run by the gate itself; any other scenario follows it, and only if both controls passed.
             boolean control = ScenarioCatalog.find(scenario).orElseThrow().control();
             Optional<Function<FaultInjector, Question>> question = Question.find(scenario);

@@ -14,6 +14,8 @@ testing {
             dependencies {
                 implementation(libs.testcontainers.postgresql)
                 implementation(libs.postgresql)
+                implementation(libs.testcontainers.mariadb)
+                implementation(libs.mariadb)
             }
         }
     }

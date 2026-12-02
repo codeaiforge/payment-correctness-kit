@@ -157,7 +157,8 @@ public final class FineractAdapter implements TargetAdapter {
                 Map.of(chosen, accounts),
                 LocalDate.now(clock),
                 replicas,
-                seededDefect ? "fineract-seeded-defect" : "fineract");
+                seededDefect ? "fineract-seeded-defect" : "fineract",
+                Database.named(config.properties().getOrDefault("db", "postgres")));
     }
 
     /** A fresh account for every call (ADR-0014), moving {@link #AMOUNT}. */

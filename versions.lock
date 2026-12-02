@@ -27,5 +27,7 @@ fineract=ghcr.io/codeaiforge/fineract@sha256:1d5cf45d0e6eb9cb54b8b5defcbe8881edc
 fineract-seeded-defect=ghcr.io/codeaiforge/fineract@sha256:7f17b490e9989447b1b3ad4719836e89b7f7f9fed547f37ced87344ed4ea3594
 # postgres:16-alpine, the PostgreSQL major the study's PROTOCOL.md §3 names.
 fineract-postgres=postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+# mariadb:11.8 (11.8.10), the MariaDB 11.x LTS for the study's PROTOCOL.md §3; also the oracle's MariaDB tests (#16).
+fineract-mariadb=mariadb@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 # haproxy:3.2-alpine, the round-robin load balancer in front of several replicas (PROTOCOL.md §3, #17).
 haproxy=haproxy@sha256:6e68cf7542cc9e23f052ce6bf95af9d3373685fe1f766caa58a6620188f34099

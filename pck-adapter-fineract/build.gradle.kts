@@ -8,4 +8,5 @@ dependencies {
     implementation(platform(libs.testcontainers.bom))
     implementation(libs.testcontainers.postgresql)
     implementation(libs.postgresql)
+    implementation(libs.mariadb)
 }

@@ -94,16 +94,17 @@ class PckCommandTest {
         assertThat(cell.id("fineract").value()).isEqualTo("fineract-mariadb-r3-repayment");
         assertThat(cell.properties(1000, true))
                 .containsEntry("trials", "3000")
+                .containsEntry("db", "mariadb")
                 .containsEntry("replicas", "3")
                 .containsEntry("endpoint", "repayment");
         assertThat(cell.properties(10, false)).containsEntry("trials", "20");
     }
 
     @Test
-    void runOnMariadbOrReplicasIsNotImplementedBeforeM2() {
-        Result r = run("run", "F1-S2", "--target", "reference", "--db", "mariadb", "--replicas", "3", "--n", "3000");
-        assertThat(r.exit()).isEqualTo(2);
-        assertThat(r.err()).contains("not implemented yet (milestone M2)");
+    void theReferenceTargetRefusesMariadb() {
+        Result r = run("run", "F1-S2", "--target", "reference", "--db", "mariadb", "--n", "3");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("the reference target runs on PostgreSQL only; drop --db");
     }
 
     @Test

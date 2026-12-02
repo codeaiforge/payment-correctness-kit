@@ -36,6 +36,8 @@ final class FineractCrashPoint implements CrashPoint {
             + " WHERE status = 4 AND command_as_json LIKE CONCAT('%', ?, '%')";
 
     private static final Duration CLAIM_READ_INTERVAL = Duration.ofMillis(10);
+    // InnoDB refreshes its lock-wait views only after 100 ms without a read: polled faster, they never change.
+    private static final Duration BLOCK_READ_INTERVAL = Duration.ofMillis(200);
     private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(10);
 
     private final FineractTarget target;
@@ -111,11 +113,11 @@ final class FineractCrashPoint implements CrashPoint {
         }
 
         // After its claim, Fineract does other work before it reaches the account row. The claimant is the session
-        // that then waits on this hold's lock: waited for as a database event, polled like the commit signal.
+        // that then waits on this hold's lock: waited for as a database event, polled.
         private List<String> blockedSessions() {
             long deadline = System.nanoTime() + BLOCK_TIMEOUT.toNanos();
-            try (PreparedStatement s = connection.prepareStatement("SELECT host(client_addr) FROM pg_stat_activity"
-                    + " WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))")) {
+            try (PreparedStatement s =
+                    connection.prepareStatement(target.database().blockedClientsSql())) {
                 while (true) {
                     List<String> waiting = new ArrayList<>();
                     try (ResultSet rs = s.executeQuery()) {
@@ -126,7 +128,7 @@ final class FineractCrashPoint implements CrashPoint {
                     if (!waiting.isEmpty() || System.nanoTime() > deadline) {
                         return waiting;
                     }
-                    Thread.sleep(CLAIM_READ_INTERVAL);
+                    Thread.sleep(BLOCK_READ_INTERVAL);
                 }
             } catch (SQLException e) {
                 throw new IllegalStateException("could not find the claiming session", e);

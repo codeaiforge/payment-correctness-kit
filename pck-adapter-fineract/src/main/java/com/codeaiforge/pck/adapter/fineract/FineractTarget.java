@@ -35,18 +35,16 @@ import java.util.Queue;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
-import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.lifecycle.Startables;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Apache Fineract® and its PostgreSQL, from the images in {@code versions.lock} (ADR-0011), with a pool of fresh
+ * Apache Fineract® and its database, PostgreSQL or MariaDB, from the images in {@code versions.lock} (ADR-0011), with a pool of fresh
  * accounts per endpoint created through Fineract's API before any trial (ADR-0014).
  *
  * <p>One or more Fineract replicas share the database behind an HAProxy round-robin load balancer, whatever their
@@ -80,7 +78,9 @@ final class FineractTarget implements TargetHandle {
     record Account(Endpoint endpoint, long id, long counterparty) {}
 
     private final Network network;
-    private final PostgreSQLContainer postgres;
+    private final Database database;
+    private final GenericContainer<?> db;
+    private final String dbPassword;
     private final List<GenericContainer<?>> replicas;
     private final GenericContainer<?> haproxy;
     private final DataSource readOnlyDataSource;
@@ -92,7 +92,9 @@ final class FineractTarget implements TargetHandle {
 
     private FineractTarget(
             Network network,
-            PostgreSQLContainer postgres,
+            Database database,
+            GenericContainer<?> db,
+            String dbPassword,
             List<GenericContainer<?>> replicas,
             GenericContainer<?> haproxy,
             DataSource readOnlyDataSource,
@@ -100,7 +102,9 @@ final class FineractTarget implements TargetHandle {
             long clientId,
             Map<Endpoint, Queue<Account>> pools) {
         this.network = network;
-        this.postgres = postgres;
+        this.database = database;
+        this.db = db;
+        this.dbPassword = dbPassword;
         this.replicas = replicas;
         this.haproxy = haproxy;
         this.readOnlyDataSource = readOnlyDataSource;
@@ -109,9 +113,9 @@ final class FineractTarget implements TargetHandle {
         this.pools = pools;
     }
 
-    /** Starts the build under test; see {@link #start(Map, LocalDate, int, String)}. */
+    /** Starts the build under test on PostgreSQL; see {@link #start(Map, LocalDate, int, String, Database)}. */
     static FineractTarget start(Map<Endpoint, Integer> accounts, LocalDate today, int replicaCount) {
-        return start(accounts, today, replicaCount, "fineract");
+        return start(accounts, today, replicaCount, "fineract", Database.POSTGRES);
     }
 
     /**
@@ -122,8 +126,10 @@ final class FineractTarget implements TargetHandle {
      * @param replicaCount Fineract instances behind HAProxy, {@code >= 1}
      * @param image the {@code versions.lock} entry every replica runs: {@code fineract}, or {@code
      *     fineract-seeded-defect} for the seeded-defect control (#14)
+     * @param database what Fineract runs on (#16)
      */
-    static FineractTarget start(Map<Endpoint, Integer> accounts, LocalDate today, int replicaCount, String image) {
+    static FineractTarget start(
+            Map<Endpoint, Integer> accounts, LocalDate today, int replicaCount, String image, Database database) {
         if (replicaCount < 1) {
             throw new IllegalArgumentException("replicas must be >= 1: " + replicaCount);
         }
@@ -133,38 +139,42 @@ final class FineractTarget implements TargetHandle {
         String oraclePassword = hex(secrets, 16);
 
         Network network = Network.newNetwork();
-        PostgreSQLContainer postgres = new PostgreSQLContainer(
-                        DockerImageName.parse(VersionsLock.image("fineract-postgres"))
-                                .asCompatibleSubstituteFor("postgres"))
-                .withNetwork(network)
-                .withNetworkAliases("db")
-                .withDatabaseName("fineract_tenants")
-                .withPassword(dbPassword);
+        GenericContainer<?> db = database.container(dbPassword, network);
         List<GenericContainer<?>> replicas = new ArrayList<>();
         for (int i = 1; i <= replicaCount; i++) {
-            replicas.add(replica(image, i, postgres.getUsername(), dbPassword, network));
+            replicas.add(replica(image, database, i, dbPassword, network));
         }
         GenericContainer<?> haproxy = new GenericContainer<>(DockerImageName.parse(VersionsLock.image("haproxy")))
                 .withNetwork(network)
                 .withCopyToContainer(Transferable.of(haproxyConfig(replicaCount)), "/usr/local/etc/haproxy/haproxy.cfg")
                 .withExposedPorts(8080, STATS_PORT)
                 .waitingFor(Wait.forHttp("/stats").forPort(STATS_PORT));
+        DataSource readOnly;
         try {
-            postgres.start();
-            createTenantDatabase(postgres);
+            db.start();
+            String tenants = database.url(db, Database.TENANTS_DB);
+            try (Connection c = DriverManager.getConnection(tenants, database.adminUser(), dbPassword);
+                    Statement s = c.createStatement()) {
+                s.execute("CREATE DATABASE " + TENANT_DB);
+            } catch (SQLException e) {
+                throw new IllegalStateException("could not create Fineract's tenant database", e);
+            }
             // The first replica migrates the tenant; the others start on the migrated schema, together.
             replicas.getFirst().start();
             Startables.deepStart(replicas.subList(1, replicas.size())).join();
             haproxy.start();
-            createReadOnlyRole(postgres, oraclePassword);
+            String tenant = database.url(db, TENANT_DB);
+            try (Connection admin = DriverManager.getConnection(tenants, database.adminUser(), dbPassword);
+                    Connection own = DriverManager.getConnection(tenant, database.adminUser(), dbPassword)) {
+                database.createReadOnlyUser(admin, own, TENANT_DB, ORACLE_ROLE, oraclePassword);
+                readOnly = database.dataSource(tenant, ORACLE_ROLE, oraclePassword);
+            } catch (SQLException e) {
+                throw new IllegalStateException("could not create the oracle's read-only user", e);
+            }
         } catch (RuntimeException e) {
-            stop(haproxy, replicas, postgres, network);
+            stop(haproxy, replicas, db, network);
             throw e;
         }
-        PGSimpleDataSource readOnly = new PGSimpleDataSource();
-        readOnly.setUrl(tenantJdbcUrl(postgres));
-        readOnly.setUser(ORACLE_ROLE);
-        readOnly.setPassword(oraclePassword);
         // Fineract's demo administrator, which exists only in this throw-away tenant.
         String authorization =
                 "Basic " + Base64.getEncoder().encodeToString("mifos:password".getBytes(StandardCharsets.UTF_8));
@@ -174,9 +184,10 @@ final class FineractTarget implements TargetHandle {
             long client = setup.client();
             Map<Endpoint, Queue<Account>> pools = new EnumMap<>(Endpoint.class);
             accounts.forEach((endpoint, n) -> pools.put(endpoint, setup.pool(endpoint, n, client)));
-            return new FineractTarget(network, postgres, replicas, haproxy, readOnly, authorization, client, pools);
+            return new FineractTarget(
+                    network, database, db, dbPassword, replicas, haproxy, readOnly, authorization, client, pools);
         } catch (RuntimeException e) {
-            stop(haproxy, replicas, postgres, network);
+            stop(haproxy, replicas, db, network);
             throw e;
         }
     }
@@ -218,7 +229,7 @@ final class FineractTarget implements TargetHandle {
      * uses it.
      */
     Connection adminConnection() throws SQLException {
-        return DriverManager.getConnection(tenantJdbcUrl(postgres), postgres.getUsername(), postgres.getPassword());
+        return DriverManager.getConnection(database.url(db, TENANT_DB), database.adminUser(), dbPassword);
     }
 
     /** @return every replica's container id, in replica order */
@@ -345,6 +356,10 @@ final class FineractTarget implements TargetHandle {
         }
     }
 
+    Database database() {
+        return database;
+    }
+
     /** Connects as a role that may only read, so the database refuses writes whatever the driver does. */
     DataSource readOnlyDataSource() {
         return readOnlyDataSource;
@@ -352,7 +367,7 @@ final class FineractTarget implements TargetHandle {
 
     @Override
     public void close() {
-        stop(haproxy, replicas, postgres, network);
+        stop(haproxy, replicas, db, network);
     }
 
     /** Fineract's setup calls; each must succeed, or the target does not start. */
@@ -480,51 +495,19 @@ final class FineractTarget implements TargetHandle {
         }
     }
 
-    private static void createTenantDatabase(PostgreSQLContainer postgres) {
-        try (Connection c = postgres.createConnection("");
-                Statement s = c.createStatement()) {
-            s.execute("CREATE DATABASE " + TENANT_DB);
-        } catch (SQLException e) {
-            throw new IllegalStateException("could not create Fineract's tenant database", e);
-        }
-    }
-
-    // Run once Fineract has migrated the tenant, so the grant covers its tables. The role lives only in this
-    // throw-away database.
-    private static void createReadOnlyRole(PostgreSQLContainer postgres, String password) {
-        try (Connection c = postgres.createConnection("");
-                Statement s = c.createStatement()) {
-            s.execute("CREATE ROLE " + ORACLE_ROLE + " LOGIN PASSWORD '" + password + "'");
-            s.execute("GRANT CONNECT ON DATABASE " + TENANT_DB + " TO " + ORACLE_ROLE);
-        } catch (SQLException e) {
-            throw new IllegalStateException("could not create the oracle's read-only role", e);
-        }
-        try (Connection c = DriverManager.getConnection(
-                        tenantJdbcUrl(postgres), postgres.getUsername(), postgres.getPassword());
-                Statement s = c.createStatement()) {
-            s.execute("GRANT USAGE ON SCHEMA public TO " + ORACLE_ROLE);
-            s.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO " + ORACLE_ROLE);
-        } catch (SQLException e) {
-            throw new IllegalStateException("could not grant the oracle read access to the tenant", e);
-        }
-    }
-
-    private static String tenantJdbcUrl(PostgreSQLContainer postgres) {
-        return "jdbc:postgresql://" + postgres.getHost() + ":" + postgres.getMappedPort(5432) + "/" + TENANT_DB;
-    }
-
-    private static GenericContainer<?> replica(String image, int i, String dbUser, String dbPassword, Network network) {
+    private static GenericContainer<?> replica(
+            String image, Database database, int i, String dbPassword, Network network) {
         return new GenericContainer<>(DockerImageName.parse(VersionsLock.image(image)))
                 .withNetwork(network)
                 .withNetworkAliases("fineract-" + i)
                 .withEnv("FINERACT_NODE_ID", Integer.toString(i))
-                .withEnv("FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME", "org.postgresql.Driver")
-                .withEnv("FINERACT_HIKARI_JDBC_URL", "jdbc:postgresql://db:5432/fineract_tenants")
-                .withEnv("FINERACT_HIKARI_USERNAME", dbUser)
+                .withEnv("FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME", database.driver())
+                .withEnv("FINERACT_HIKARI_JDBC_URL", database.internalUrl())
+                .withEnv("FINERACT_HIKARI_USERNAME", database.adminUser())
                 .withEnv("FINERACT_HIKARI_PASSWORD", dbPassword)
                 .withEnv("FINERACT_DEFAULT_TENANTDB_HOSTNAME", "db")
-                .withEnv("FINERACT_DEFAULT_TENANTDB_PORT", "5432")
-                .withEnv("FINERACT_DEFAULT_TENANTDB_UID", dbUser)
+                .withEnv("FINERACT_DEFAULT_TENANTDB_PORT", Integer.toString(database.port()))
+                .withEnv("FINERACT_DEFAULT_TENANTDB_UID", database.adminUser())
                 .withEnv("FINERACT_DEFAULT_TENANTDB_PWD", dbPassword)
                 .withEnv("FINERACT_DEFAULT_TENANTDB_IDENTIFIER", TENANT)
                 .withEnv("FINERACT_DEFAULT_TENANTDB_NAME", TENANT_DB)
@@ -573,13 +556,10 @@ final class FineractTarget implements TargetHandle {
     }
 
     private static void stop(
-            GenericContainer<?> haproxy,
-            List<GenericContainer<?>> replicas,
-            PostgreSQLContainer postgres,
-            Network network) {
+            GenericContainer<?> haproxy, List<GenericContainer<?>> replicas, GenericContainer<?> db, Network network) {
         haproxy.stop();
         replicas.forEach(GenericContainer::stop);
-        postgres.stop();
+        db.stop();
         network.close();
     }
 
