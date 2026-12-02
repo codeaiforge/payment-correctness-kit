@@ -1,6 +1,6 @@
 # ADR-0017: Fineract replicas sit behind HAProxy at every replica level
 
-- **Status**: Accepted
+- **Status**: Accepted; its start order is superseded by [ADR-0025](0025-fineract-replicas-start-one-at-a-time.md)
 - **Date**: 2026-12-01
 - **Deciders**: Dimitris Sofianos (maintainer)
 - **Trace**: #17, M2; invariants 4, 5 and 6

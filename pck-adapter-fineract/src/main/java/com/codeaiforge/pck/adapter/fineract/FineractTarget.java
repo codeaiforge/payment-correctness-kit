@@ -42,7 +42,6 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.Transferable;
-import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -166,9 +165,9 @@ final class FineractTarget implements TargetHandle {
             } catch (SQLException e) {
                 throw new IllegalStateException("could not create Fineract's tenant database", e);
             }
-            // The first replica migrates the tenant; the others start on the migrated schema, together.
-            replicas.getFirst().start();
-            Startables.deepStart(replicas.subList(1, replicas.size())).join();
+            // One at a time: every replica takes Liquibase's lock at startup, even on a migrated schema, and two
+            // replicas taking it together on PostgreSQL failed one of them ("could not serialize access").
+            replicas.forEach(GenericContainer::start);
             haproxy.start();
             String tenant = database.url(db, TENANT_DB);
             try (Connection admin = DriverManager.getConnection(tenants, database.adminUser(), dbPassword);
