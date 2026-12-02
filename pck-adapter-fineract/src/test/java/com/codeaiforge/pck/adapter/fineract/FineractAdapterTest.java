@@ -8,11 +8,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import com.codeaiforge.pck.core.model.AttemptOutcome.HttpOutcome;
 import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.sql.ReadOnlySql;
 import com.codeaiforge.pck.core.target.Environment;
 import com.codeaiforge.pck.core.target.TargetConfig;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -85,5 +87,26 @@ class FineractAdapterTest {
         assertThat(Endpoint.named("repayment")).isEqualTo(Endpoint.REPAYMENT);
         assertThat(Endpoint.named("deposit")).isEqualTo(Endpoint.DEPOSIT);
         assertThat(Endpoint.named("transfer")).isEqualTo(Endpoint.TRANSFER);
+    }
+
+    @Test
+    void aBatchIsAnsweredWithItsRequestsStatusUnlessTheEnvelopeFailed() {
+        Duration l = Duration.ofMillis(7);
+        assertThat(FineractAdapter.requestOutcome(200, "[{\"requestId\":1,\"statusCode\":200,\"body\":\"{}\"}]", l))
+                .isEqualTo(new HttpOutcome(200, l, false));
+        assertThat(FineractAdapter.requestOutcome(200, "[{\"requestId\":1,\"statusCode\" : 409,\"body\":\"x\"}]", l))
+                .isEqualTo(new HttpOutcome(409, l, false));
+        assertThat(FineractAdapter.requestOutcome(500, "[{\"statusCode\":200}]", l))
+                .isEqualTo(new HttpOutcome(500, l));
+        assertThat(FineractAdapter.requestOutcome(200, "unexpected", l)).isEqualTo(new HttpOutcome(200, l));
+    }
+
+    @Test
+    void aBatchRequestFineractServedFromItsStoreIsReplayed() {
+        String body =
+                "[{\"requestId\":1,\"statusCode\":200,\"headers\":[{\"name\":\"Idempotency-Key\",\"value\":\"k\"},"
+                        + "{\"name\":\"x-served-from-cache\",\"value\":\"true\"}],\"body\":\"{}\"}]";
+        assertThat(FineractAdapter.requestOutcome(200, body, Duration.ZERO))
+                .isEqualTo(new HttpOutcome(200, Duration.ZERO, true));
     }
 }

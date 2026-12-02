@@ -71,7 +71,7 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Implemented: the `reference` target, and the `fineract` target on PostgreSQL with one or more replicas; the controls, F1-S1, F1-S2, F1-S4, F1-S5 (Fineract only) and F1-S6. MariaDB, F1-S7, F1-S8 and the seeded defect on Fineract arrive with the rest of M2.
+> Implemented: the `reference` target, and the `fineract` target on PostgreSQL with one or more replicas; the controls, F1-S1, F1-S2, F1-S4, F1-S5 (Fineract only), F1-S6 and F1-S7 (Fineract only). MariaDB, F1-S8 and the seeded defect on Fineract arrive with the rest of M2.
 
 Requirements: Java 21, Docker (for Testcontainers).
 
@@ -98,7 +98,7 @@ pck run F1-S2 --target fineract --endpoint repayment --n 3000
 
 `pck controls` prints one line per control and exits 0 if both pass, or 3 if either fails: the run is then void, and `pck run` runs no scenario after a failed control. After passing controls, `pck run` prints the scenario's verdict and exits 0 if it holds, or 4 if it is refuted (the scenario's event occurred in at least one trial). Usage errors exit 1; features not implemented yet exit 2. Results go to `--results` (default `results/`). `pck report <dir>` judges every result file again from the file alone and writes `<dir>/summary.md`, one table per cell and run; it only reads the result files.
 
-Each run writes one CSV row per trial (`intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`). `pck report` turns them into a `summary.md` with, per scenario: event rate, 95% interval (Wilson, or rule-of-three for zero events) and verdict; the HTTP status distribution follows.
+Each run writes one CSV row per trial (`intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`); a status the target marked as served from its idempotency store reads `200-replayed`. `pck report` turns them into a `summary.md` with, per scenario: event rate, 95% interval (Wilson, or rule-of-three for zero events) and verdict; the HTTP status distribution follows.
 
 ## Testing your own system
 

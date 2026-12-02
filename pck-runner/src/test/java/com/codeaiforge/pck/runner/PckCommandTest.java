@@ -108,7 +108,7 @@ class PckCommandTest {
 
     @Test
     void runOfAScenarioOtherThanTheControlsIsNotImplementedYet() {
-        Result r = run("run", "F1-S7", "--target", "reference");
+        Result r = run("run", "F1-S8", "--target", "reference");
         assertThat(r.exit()).isEqualTo(2);
         assertThat(r.err()).contains("not implemented yet (milestone M1)");
     }

@@ -88,7 +88,13 @@ class ReportTest {
                         -5L),
                 new TrialResult(
                         id,
-                        List.of(new Attempt(id, 1, Instant.EPOCH, new AttemptOutcome.HttpOutcome(201, Duration.ZERO))),
+                        List.of(
+                                new Attempt(id, 1, Instant.EPOCH, new AttemptOutcome.HttpOutcome(201, Duration.ZERO)),
+                                new Attempt(
+                                        id,
+                                        2,
+                                        Instant.EPOCH,
+                                        new AttemptOutcome.HttpOutcome(200, Duration.ZERO, true))),
                         1,
                         new Money(new BigDecimal("0.00"), Currency.getInstance("EUR")),
                         Optional.of(Duration.ofMillis(18)),

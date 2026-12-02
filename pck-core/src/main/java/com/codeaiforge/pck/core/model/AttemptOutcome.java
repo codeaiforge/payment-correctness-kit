@@ -30,13 +30,25 @@ public sealed interface AttemptOutcome
      *
      * @param status 100 to 599
      * @param latency time from send to response
+     * @param replayed whether the target said it answered from its idempotency store rather than by processing the
+     *     request; recorded as the target states it, never used as a verdict
      */
-    record HttpOutcome(int status, Duration latency) implements AttemptOutcome {
+    record HttpOutcome(int status, Duration latency, boolean replayed) implements AttemptOutcome {
         public HttpOutcome {
             if (status < 100 || status > 599) {
                 throw new IllegalArgumentException("HTTP status out of range: " + status);
             }
             requireNonNegative(latency);
+        }
+
+        /** A response the target did not mark as replayed. */
+        public HttpOutcome(int status, Duration latency) {
+            this(status, latency, false);
+        }
+
+        /** @return the status, followed by {@code -replayed} if the target marked it so, for example {@code 200-replayed} */
+        public String label() {
+            return replayed ? status + "-replayed" : Integer.toString(status);
         }
 
         /** @return whether the status is 2xx */

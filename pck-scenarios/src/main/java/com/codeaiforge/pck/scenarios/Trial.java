@@ -16,6 +16,7 @@ import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.scenario.TrialContext;
 import com.codeaiforge.pck.core.scenario.TrialResult;
+import com.codeaiforge.pck.core.target.Batch;
 import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.faults.Fault;
@@ -36,6 +37,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 
 /**
  * One trial's bookkeeping, shared by every scenario: the intent is logged before anything is sent (invariant 2),
@@ -211,6 +213,25 @@ final class Trial {
      * one after another; they are recorded in attempt-number order.
      */
     List<Attempt> sendConcurrently(int n, Duration timeout) {
+        return sendConcurrently(n, number -> permit(number, timeout));
+    }
+
+    /**
+     * Sends {@code n} batches at once, each holding the current intent as its only request, as {@link
+     * #sendConcurrently(int, Duration)} sends attempts.
+     */
+    List<Attempt> sendBatchesConcurrently(Batch batch, int n) {
+        Intent batched = current;
+        return sendConcurrently(
+                n,
+                number -> gate.permit(
+                        batched.intentId(),
+                        number,
+                        () -> batch.send(
+                                context.endpoint(), batched.operation(), batched.keyPolicy(), CLIENT_TIMEOUT)));
+    }
+
+    private List<Attempt> sendConcurrently(int n, IntFunction<Attempt> permit) {
         int first = attempts.size() + 1;
         CountDownLatch start = new CountDownLatch(1);
         List<Future<Attempt>> sending = new ArrayList<>(n);
@@ -219,7 +240,7 @@ final class Trial {
                 int number = first + i;
                 sending.add(threads.submit(() -> {
                     start.await();
-                    return permit(number, timeout);
+                    return permit.apply(number);
                 }));
             }
             start.countDown();

@@ -80,11 +80,19 @@ final class ResultReader {
                 Long.parseLong(f[6]));
     }
 
+    private static final String REPLAYED = "-replayed";
+
     private static AttemptOutcome outcome(String status) {
         return switch (status) {
             case "timeout" -> new AttemptOutcome.TimedOut(Duration.ZERO);
             case "connection-failed" -> new AttemptOutcome.ConnectionFailed("connection-failed");
-            default -> new AttemptOutcome.HttpOutcome(Integer.parseInt(status), Duration.ZERO);
+            default ->
+                status.endsWith(REPLAYED)
+                        ? new AttemptOutcome.HttpOutcome(
+                                Integer.parseInt(status.substring(0, status.length() - REPLAYED.length())),
+                                Duration.ZERO,
+                                true)
+                        : new AttemptOutcome.HttpOutcome(Integer.parseInt(status), Duration.ZERO);
         };
     }
 }

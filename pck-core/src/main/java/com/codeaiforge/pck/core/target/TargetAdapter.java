@@ -62,6 +62,11 @@ public interface TargetAdapter extends AutoCloseable {
         return Optional.empty();
     }
 
+    /** @return the target's batch in one enclosing transaction, if it has one (ADR-0021) */
+    default Optional<Batch> batch(TargetHandle target) {
+        return Optional.empty();
+    }
+
     /** @return a switch for seeded-defect mode, if the target supports one */
     default Optional<IdempotencyBypass> idempotencyBypass() {
         return Optional.empty();

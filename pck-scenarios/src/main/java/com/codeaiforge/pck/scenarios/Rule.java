@@ -10,6 +10,8 @@ import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.TrialResult;
 import java.util.List;
 import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -59,6 +61,12 @@ public record Rule(
                     "executed at most once, none missed, with a definitive answer",
                     NO_NOTE),
             new Rule(
+                    SameKeyConcurrentBatches.ID,
+                    t -> t.executions() != 1,
+                    false,
+                    "executed exactly once",
+                    Rule::answers),
+            new Rule(
                     SameKeyDifferentPayload.ID,
                     TrialResult::duplicate,
                     false,
@@ -79,6 +87,23 @@ public record Rule(
      * @param evidence one line: how many trials, and the first exception if the rule failed
      */
     public record Outcome(int n, int events, boolean passed, String evidence) {}
+
+    /** F1-S7: every status the batches were answered with, and how often, so the losing batch's is on record. */
+    static String answers(List<TrialResult> trials) {
+        SortedMap<String, Integer> seen = new TreeMap<>();
+        for (TrialResult t : trials) {
+            for (Attempt a : t.attempts()) {
+                String answer = a.outcome() instanceof HttpOutcome h
+                        ? h.label()
+                        : a.outcome().getClass().getSimpleName();
+                seen.merge(answer, 1, Integer::sum);
+            }
+        }
+        StringBuilder note = new StringBuilder("batches answered");
+        seen.forEach(
+                (answer, count) -> note.append(' ').append(answer).append(" ×").append(count));
+        return note.toString();
+    }
 
     /**
      * F1-S4: how each trial's second request was first answered. Its attempts follow the first intent's, which stop at

@@ -13,6 +13,7 @@ import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
+import com.codeaiforge.pck.core.target.Batch;
 import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.EnvironmentGuard;
@@ -40,6 +41,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Target adapter for Apache Fineract®, at the commit the Fineract idempotency study pins. Decisions: ADR-0011 to
@@ -53,7 +57,9 @@ import java.util.Optional;
  *       1 (ADR-0012). {@link KeyPolicy.NoKey} sends no {@code Idempotency-Key} header, so Fineract generates a key and
  *       treats the retry as new; any other policy sends its key, at most 50 characters, Fineract's column size.
  *   <li>The oracle and the commit signal connect as a database role that may only read (ADR-0007, ADR-0015).
- *   <li>Response bodies are discarded unread; they are never stored or logged.
+ *   <li>Response bodies are discarded unread, except a batch's, read for its request's status and replay mark only
+ *       (ADR-0021); they are
+ *       never stored or logged.
  * </ul>
  *
  * <p>This project is independent and is not affiliated with or endorsed by the Apache Software Foundation.
@@ -85,6 +91,12 @@ public final class FineractAdapter implements TargetAdapter {
 
     private static final Duration COMMIT_READ_INTERVAL = Duration.ofMillis(10);
     private static final String API = "/fineract-provider/api/v1";
+    // ponytail: one number out of Fineract's batch answer; a JSON library if the kit ever reads more of it.
+    private static final Pattern REQUEST_STATUS = Pattern.compile("\"statusCode\"\\s*:\\s*(\\d{3})");
+    // Fineract marks an answer served from its idempotency store; inside a batch the header is in the request's answer.
+    private static final String SERVED_FROM_CACHE = "x-served-from-cache";
+    private static final Pattern REPLAYED_IN_BATCH =
+            Pattern.compile("\"name\"\\s*:\\s*\"x-served-from-cache\"\\s*,\\s*\"value\"\\s*:\\s*\"true\"");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH);
 
     private final HttpClient http = HttpClient.newHttpClient();
@@ -163,44 +175,109 @@ public final class FineractAdapter implements TargetAdapter {
     public AttemptOutcome send(
             TargetHandle target, URI endpointUri, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
         FineractTarget t = own(target);
+        String[] request = request(t, operation);
+        HttpRequest.Builder http = post(t, endpointUri, request[0], request[1], timeout);
+        key(keyPolicy).ifPresent(k -> http.header("Idempotency-Key", k));
+        return exchange(
+                http.build(),
+                timeout,
+                HttpResponse.BodyHandlers.discarding(),
+                (r, latency) -> new HttpOutcome(
+                        r.statusCode(),
+                        latency,
+                        r.headers()
+                                .firstValue(SERVED_FROM_CACHE)
+                                .filter("true"::equalsIgnoreCase)
+                                .isPresent()));
+    }
+
+    /**
+     * The Batch API with {@code enclosingTransaction=true}, the operation its only request and the key in that
+     * request's headers (ADR-0021). Fineract answers the batch 200 even when it rolled it back, so the outcome is the
+     * status of the request inside, replayed if Fineract marked that request {@code x-served-from-cache}: the body is
+     * read for those two facts only.
+     */
+    @Override
+    public Optional<Batch> batch(TargetHandle target) {
+        FineractTarget t = own(target);
+        return Optional.of((endpointUri, operation, keyPolicy, timeout) -> {
+            String[] request = request(t, operation);
+            String headers = key(keyPolicy)
+                    .map(k -> "[{\"name\":\"Idempotency-Key\",\"value\":" + json(k) + "}]")
+                    .orElse("[]");
+            String batch = "[{\"requestId\":1,\"relativeUrl\":" + json(request[0].substring(1))
+                    + ",\"method\":\"POST\",\"headers\":" + headers + ",\"body\":" + json(request[1]) + "}]";
+            return exchange(
+                    post(t, endpointUri, "/batches?enclosingTransaction=true", batch, timeout)
+                            .build(),
+                    timeout,
+                    HttpResponse.BodyHandlers.ofString(),
+                    (r, latency) -> requestOutcome(r.statusCode(), r.body(), latency));
+        });
+    }
+
+    /** @return the outcome of the batch's only request, or the envelope's status if the batch itself failed */
+    static HttpOutcome requestOutcome(int envelope, String body, Duration latency) {
+        Matcher status = REQUEST_STATUS.matcher(body);
+        return envelope == 200 && status.find()
+                ? new HttpOutcome(
+                        Integer.parseInt(status.group(1)),
+                        latency,
+                        REPLAYED_IN_BATCH.matcher(body).find())
+                : new HttpOutcome(envelope, latency);
+    }
+
+    /** @return the operation's path under the API and its JSON body */
+    private String[] request(FineractTarget t, Operation operation) {
         String date = DATE.format(LocalDate.now(clock));
         String receipt = ",\"paymentTypeId\":1,\"receiptNumber\":"
                 + json(operation.intentId().value().toString()) + ",\"dateFormat\":\"dd MMMM yyyy\",\"locale\":\"en\"}";
         String amount = operation.amount().amount().toPlainString();
-        String path;
-        String body;
-        switch (operation.kind()) {
-            case REPAYMENT -> {
-                path = "/loans/" + id(operation.account(), "loan-") + "/transactions?command=repayment";
-                body = "{\"transactionDate\":\"" + date + "\",\"transactionAmount\":" + amount + receipt;
-            }
-            case DEPOSIT -> {
-                path = "/savingsaccounts/" + id(operation.account(), "savings-") + "/transactions?command=deposit";
-                body = "{\"transactionDate\":\"" + date + "\",\"transactionAmount\":" + amount + receipt;
-            }
-            case TRANSFER -> {
-                path = "/accounttransfers";
-                body = "{\"fromOfficeId\":1,\"fromClientId\":" + t.clientId() + ",\"fromAccountType\":2,"
-                        + "\"fromAccountId\":" + id(operation.account(), "savings-")
-                        + ",\"toOfficeId\":1,\"toClientId\":" + t.clientId() + ",\"toAccountType\":2,"
-                        + "\"toAccountId\":" + id(operation.counterparty().orElseThrow(), "savings-")
-                        + ",\"transferDate\":\"" + date + "\",\"transferAmount\":" + amount
-                        + ",\"transferDescription\":\"pck\"" + receipt;
-            }
+        return switch (operation.kind()) {
+            case REPAYMENT ->
+                new String[] {
+                    "/loans/" + id(operation.account(), "loan-") + "/transactions?command=repayment",
+                    "{\"transactionDate\":\"" + date + "\",\"transactionAmount\":" + amount + receipt
+                };
+            case DEPOSIT ->
+                new String[] {
+                    "/savingsaccounts/" + id(operation.account(), "savings-") + "/transactions?command=deposit",
+                    "{\"transactionDate\":\"" + date + "\",\"transactionAmount\":" + amount + receipt
+                };
+            case TRANSFER ->
+                new String[] {
+                    "/accounttransfers",
+                    "{\"fromOfficeId\":1,\"fromClientId\":" + t.clientId() + ",\"fromAccountType\":2,"
+                            + "\"fromAccountId\":" + id(operation.account(), "savings-")
+                            + ",\"toOfficeId\":1,\"toClientId\":" + t.clientId() + ",\"toAccountType\":2,"
+                            + "\"toAccountId\":" + id(operation.counterparty().orElseThrow(), "savings-")
+                            + ",\"transferDate\":\"" + date + "\",\"transferAmount\":" + amount
+                            + ",\"transferDescription\":\"pck\"" + receipt
+                };
             default ->
                 throw new IllegalArgumentException("Fineract takes REPAYMENT, DEPOSIT or TRANSFER operations only");
-        }
-        HttpRequest.Builder request = HttpRequest.newBuilder(endpointUri.resolve(API + path))
+        };
+    }
+
+    private static HttpRequest.Builder post(
+            FineractTarget t, URI endpointUri, String path, String body, Duration timeout) {
+        return HttpRequest.newBuilder(endpointUri.resolve(API + path))
                 .timeout(timeout)
                 .header("Authorization", t.authorization())
                 .header("Fineract-Platform-TenantId", FineractTarget.TENANT)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
-        key(keyPolicy).ifPresent(k -> request.header("Idempotency-Key", k));
+    }
+
+    private <T> AttemptOutcome exchange(
+            HttpRequest request,
+            Duration timeout,
+            HttpResponse.BodyHandler<T> body,
+            BiFunction<HttpResponse<T>, Duration, HttpOutcome> answer) {
         long sent = System.nanoTime();
         try {
-            HttpResponse<Void> response = http.send(request.build(), HttpResponse.BodyHandlers.discarding());
-            return new HttpOutcome(response.statusCode(), Duration.ofNanos(System.nanoTime() - sent));
+            HttpResponse<T> response = http.send(request, body);
+            return answer.apply(response, Duration.ofNanos(System.nanoTime() - sent));
         } catch (HttpTimeoutException e) {
             return new TimedOut(timeout);
         } catch (IOException e) {

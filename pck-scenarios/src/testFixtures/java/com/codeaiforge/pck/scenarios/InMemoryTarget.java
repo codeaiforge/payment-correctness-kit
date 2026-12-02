@@ -11,6 +11,7 @@ import com.codeaiforge.pck.core.model.KeyPolicy;
 import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
+import com.codeaiforge.pck.core.target.Batch;
 import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.KeyPurge;
@@ -56,6 +57,7 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     private boolean keepKeysOnPurge;
     private boolean noKeyPurge;
     private boolean purgeFails;
+    private boolean noBatch;
     private final Map<IntentId, String> keyOfIntent = new HashMap<>();
     private final Set<String> stuck = new HashSet<>();
     private AccountRef heldAccount;
@@ -97,6 +99,12 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     /** A purge whose record never disappears within its timeout. */
     public synchronized InMemoryTarget purgeFails() {
         purgeFails = true;
+        return this;
+    }
+
+    /** A target without a batch in one enclosing transaction, on which F1-S7 cannot run. */
+    public synchronized InMemoryTarget withoutBatch() {
+        noBatch = true;
         return this;
     }
 
@@ -249,6 +257,23 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
                     keys.remove(keyOfIntent.get(intent));
                 }
                 return true;
+            }
+        });
+    }
+
+    /** A batch that runs its request as {@link #send} does; a batch whose key was already seen rolls back with 409. */
+    @Override
+    public synchronized Optional<Batch> batch(TargetHandle target) {
+        if (noBatch) {
+            return Optional.empty();
+        }
+        return Optional.of((endpoint, operation, keyPolicy, timeout) -> {
+            synchronized (this) {
+                int before = executions.getOrDefault(operation.intentId(), 0);
+                AttemptOutcome answer = execute(operation, keyPolicy, timeout);
+                return executions.getOrDefault(operation.intentId(), 0) > before
+                        ? answer
+                        : new AttemptOutcome.HttpOutcome(409, Duration.ZERO);
             }
         });
     }

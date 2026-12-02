@@ -146,7 +146,7 @@ sequenceDiagram
         Gate->>Adapter: send(operation, key policy, 5 s timeout)
         Adapter->>Target: HTTP request, the intent id in the body
         Target-->>Adapter: status, timeout or failed connection
-        Adapter-->>Trial: AttemptOutcome (body discarded)
+        Adapter-->>Trial: AttemptOutcome (body discarded, a batch's read for its status only)
     end
     Trial->>Oracle: executions(intentId), balances() after
     Trial-->>TL: TrialResult: attempts, executions, drift, time to answer, seed

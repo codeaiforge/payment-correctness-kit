@@ -28,8 +28,8 @@ import java.util.stream.Collectors;
  * run lasts, and the file is made read-only when closed.
  *
  * <p>Columns: {@code intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed}. {@code statuses}
- * lists each attempt's outcome in order, separated by {@code ;}: the HTTP status, {@code timeout} or {@code
- * connection-failed}. {@code drift} is the amount and its currency, for example {@code 0.00 EUR}. {@code
+ * lists each attempt's outcome in order, separated by {@code ;}: the HTTP status, followed by {@code -replayed} if the
+ * target marked the answer as served from its idempotency store, {@code timeout} or {@code connection-failed}. {@code drift} is the amount and its currency, for example {@code 0.00 EUR}. {@code
  * time_to_answer_ms} is empty when no definitive answer arrived in time.
  */
 public final class ResultWriter implements AutoCloseable {
@@ -107,7 +107,7 @@ public final class ResultWriter implements AutoCloseable {
 
     private static String status(Attempt a) {
         return switch (a.outcome()) {
-            case AttemptOutcome.HttpOutcome h -> Integer.toString(h.status());
+            case AttemptOutcome.HttpOutcome h -> h.label();
             case AttemptOutcome.TimedOut t -> "timeout";
             case AttemptOutcome.ConnectionFailed c -> "connection-failed";
         };
