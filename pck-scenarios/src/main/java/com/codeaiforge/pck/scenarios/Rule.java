@@ -67,6 +67,12 @@ public record Rule(
                     "executed exactly once",
                     Rule::answers),
             new Rule(
+                    RecoverableErrorThenRetry.ID,
+                    t -> t.executions() != 1,
+                    false,
+                    "executed exactly once after the retry",
+                    Rule::answers),
+            new Rule(
                     SameKeyDifferentPayload.ID,
                     TrialResult::duplicate,
                     false,
@@ -88,7 +94,10 @@ public record Rule(
      */
     public record Outcome(int n, int events, boolean passed, String evidence) {}
 
-    /** F1-S7: every status the batches were answered with, and how often, so the losing batch's is on record. */
+    /**
+     * Every status the attempts were answered with, and how often: for F1-S7 the losing batch's answer, for F1-S8 the
+     * recoverable error's and the retry's.
+     */
     static String answers(List<TrialResult> trials) {
         SortedMap<String, Integer> seen = new TreeMap<>();
         for (TrialResult t : trials) {
@@ -99,7 +108,7 @@ public record Rule(
                 seen.merge(answer, 1, Integer::sum);
             }
         }
-        StringBuilder note = new StringBuilder("batches answered");
+        StringBuilder note = new StringBuilder("answered");
         seen.forEach(
                 (answer, count) -> note.append(' ').append(answer).append(" ×").append(count));
         return note.toString();

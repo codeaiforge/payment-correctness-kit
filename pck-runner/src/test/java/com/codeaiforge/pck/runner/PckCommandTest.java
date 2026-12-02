@@ -6,6 +6,8 @@ package com.codeaiforge.pck.runner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.codeaiforge.pck.scenarios.Question;
+import com.codeaiforge.pck.scenarios.ScenarioCatalog;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import org.junit.jupiter.api.Test;
@@ -108,10 +110,12 @@ class PckCommandTest {
     }
 
     @Test
-    void runOfAScenarioOtherThanTheControlsIsNotImplementedYet() {
-        Result r = run("run", "F1-S8", "--target", "reference");
-        assertThat(r.exit()).isEqualTo(2);
-        assertThat(r.err()).contains("not implemented yet (milestone M1)");
+    void everyCataloguedScenarioIsImplementedOrAControl() {
+        // Exit 2 stays for a scenario catalogued before it is built; at M2 every one of F1 is.
+        assertThat(ScenarioCatalog.all())
+                .allSatisfy(d -> assertThat(d.control() || Question.find(d.id()).isPresent())
+                        .as(d.id().value())
+                        .isTrue());
     }
 
     @Test

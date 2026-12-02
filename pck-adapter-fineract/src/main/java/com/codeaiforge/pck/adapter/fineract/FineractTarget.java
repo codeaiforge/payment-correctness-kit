@@ -26,12 +26,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -62,6 +64,9 @@ final class FineractTarget implements TargetHandle {
 
     static final String TENANT = "default";
 
+    /** What every loan disburses. */
+    static final int PRINCIPAL = 1000;
+
     private static final String ORACLE_ROLE = "pck_oracle";
     private static final String TENANT_DB = "fineract_default";
     private static final String CONTEXT = "/fineract-provider";
@@ -69,6 +74,7 @@ final class FineractTarget implements TargetHandle {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH);
     private static final Pattern RESOURCE_ID = Pattern.compile("\"resourceId\"\\s*:\\s*(\\d+)");
     private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\\d+)");
+    private static final Pattern STRING_VALUE = Pattern.compile("\"stringValue\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern PURGE_JOB =
             Pattern.compile("\"jobId\"\\s*:\\s*(\\d+)[^}]*\"displayName\"\\s*:\\s*\"Purge Processed Commands\"");
 
@@ -87,6 +93,7 @@ final class FineractTarget implements TargetHandle {
     private final String authorization;
     private final long clientId;
     private final Map<Endpoint, Queue<Account>> pools;
+    private final Set<String> recoverable = new HashSet<>();
     private boolean purgeConfigured;
     private long purgeJobId;
 
@@ -329,6 +336,34 @@ final class FineractTarget implements TargetHandle {
         }
     }
 
+    /**
+     * Adds {@code code} to Fineract's {@code idempotency-recoverable-error-codes}, once per target (ADR-0023): an error
+     * with a listed code frees the request's idempotency key.
+     */
+    synchronized void listRecoverable(String code) {
+        if (recoverable.contains(code)) {
+            return;
+        }
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            String config = call(http, "GET", "/configurations/name/idempotency-recoverable-error-codes", null);
+            Matcher id = ID.matcher(config);
+            Matcher listed = STRING_VALUE.matcher(config);
+            if (!id.find()) {
+                throw new IllegalStateException("no idempotency-recoverable-error-codes setting in this Fineract");
+            }
+            String codes = listed.find() && !listed.group(1).isBlank() ? listed.group(1) + "," + code : code;
+            call(http, "PUT", "/configurations/" + id.group(1), "{\"enabled\":true,\"stringValue\":\"" + codes + "\"}");
+        }
+        recoverable.add(code);
+    }
+
+    /** One call to Fineract's API that must succeed; the body is read only for what the caller needs. */
+    String api(String method, String path, String body) {
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            return call(http, method, path, body);
+        }
+    }
+
     private String call(HttpClient http, String method, String path, String body) {
         HttpRequest request = HttpRequest.newBuilder(baseUri().resolve(CONTEXT + "/api/v1" + path))
                 .timeout(Duration.ofSeconds(60))
@@ -430,7 +465,7 @@ final class FineractTarget implements TargetHandle {
         private long loan(long client, long product) {
             long loan = post(
                     "/loans",
-                    "{\"clientId\":" + client + ",\"productId\":" + product + ",\"principal\":1000,"
+                    "{\"clientId\":" + client + ",\"productId\":" + product + ",\"principal\":" + PRINCIPAL + ","
                             + "\"loanTermFrequency\":1,\"loanTermFrequencyType\":2,\"numberOfRepayments\":1,"
                             + "\"repaymentEvery\":1,\"repaymentFrequencyType\":2,\"interestRatePerPeriod\":0,"
                             + "\"amortizationType\":1,\"interestType\":0,\"interestCalculationPeriodType\":1,"
@@ -440,7 +475,8 @@ final class FineractTarget implements TargetHandle {
             post("/loans/" + loan + "?command=approve", "{\"approvedOnDate\":\"" + date + "\"," + DATED + "}");
             post(
                     "/loans/" + loan + "?command=disburse",
-                    "{\"actualDisbursementDate\":\"" + date + "\",\"transactionAmount\":1000," + DATED + "}");
+                    "{\"actualDisbursementDate\":\"" + date + "\",\"transactionAmount\":" + PRINCIPAL + "," + DATED
+                            + "}");
             return loan;
         }
 

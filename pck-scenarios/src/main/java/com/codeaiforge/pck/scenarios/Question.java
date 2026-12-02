@@ -25,7 +25,8 @@ public sealed interface Question extends Scenario
                 SameKeyDifferentPayload,
                 SameKeyAfterPurge,
                 KillAfterClaim,
-                SameKeyConcurrentBatches {
+                SameKeyConcurrentBatches,
+                RecoverableErrorThenRetry {
 
     /**
      * @param trials every trial of the run; at least one
@@ -57,6 +58,7 @@ public sealed interface Question extends Scenario
             case "F1-S5" -> Optional.of(faults -> new SameKeyAfterPurge());
             case "F1-S6" -> Optional.of(faults -> new KillAfterClaim());
             case "F1-S7" -> Optional.of(faults -> new SameKeyConcurrentBatches());
+            case "F1-S8" -> Optional.of(faults -> new RecoverableErrorThenRetry());
             default -> Optional.empty();
         };
     }

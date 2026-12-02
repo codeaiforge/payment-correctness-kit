@@ -71,7 +71,7 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Implemented: the `reference` target, and the `fineract` target on PostgreSQL or MariaDB (`--db mariadb`) with one or more replicas; the controls, F1-S1, F1-S2, F1-S4, F1-S5 (Fineract only), F1-S6 and F1-S7 (Fineract only). The seeded defect runs on both targets (on Fineract, the study's build with the idempotency check removed). F1-S8 arrives with the rest of M2.
+> Implemented: the `reference` target, and the `fineract` target on PostgreSQL or MariaDB (`--db mariadb`) with one or more replicas; the controls, F1-S1, F1-S2, F1-S4, F1-S5 (Fineract only), F1-S6, F1-S7 (Fineract only) and F1-S8 (Fineract only). The seeded defect runs on both targets (on Fineract, the study's build with the idempotency check removed).
 
 Requirements: Java 21, Docker (for Testcontainers).
 

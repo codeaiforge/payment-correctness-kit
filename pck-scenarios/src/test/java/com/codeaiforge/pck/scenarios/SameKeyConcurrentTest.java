@@ -41,7 +41,7 @@ class SameKeyConcurrentTest {
     void isFoundByItsId() {
         Question q = Question.find(new ScenarioId("F1-S1")).orElseThrow().apply(new InMemoryTarget().faults());
         assertThat(q.id().value()).isEqualTo("F1-S1");
-        assertThat(Question.find(new ScenarioId("F1-S8"))).isEmpty();
+        assertThat(Question.find(new ScenarioId("F1-S9"))).isEmpty();
         assertThat(Question.find(new ScenarioId("C0")))
                 .as("controls run through the gate")
                 .isEmpty();

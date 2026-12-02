@@ -67,6 +67,11 @@ public interface TargetAdapter extends AutoCloseable {
         return Optional.empty();
     }
 
+    /** @return a way to make an operation fail with an error the target treats as recoverable (ADR-0023) */
+    default Optional<RecoverableFailure> recoverableFailure(TargetHandle target) {
+        return Optional.empty();
+    }
+
     /** @return a switch for seeded-defect mode, if the target supports one */
     default Optional<IdempotencyBypass> idempotencyBypass() {
         return Optional.empty();

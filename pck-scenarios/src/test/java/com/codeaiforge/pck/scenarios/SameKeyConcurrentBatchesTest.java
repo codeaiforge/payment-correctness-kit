@@ -55,7 +55,7 @@ class SameKeyConcurrentBatchesTest {
         });
         SameKeyConcurrentBatches q = new SameKeyConcurrentBatches();
         assertThat(q.judge(trials))
-                .isEqualTo(new Verdict.Holds("2/2 trials executed exactly once; batches answered 201 ×2 409 ×2"));
+                .isEqualTo(new Verdict.Holds("2/2 trials executed exactly once; answered 201 ×2 409 ×2"));
     }
 
     @Test
@@ -67,7 +67,6 @@ class SameKeyConcurrentBatchesTest {
                 .isInstanceOfSatisfying(
                         Verdict.Refuted.class,
                         r -> assertThat(r.summary())
-                                .startsWith(
-                                        "0/2 trials executed exactly once; batches answered 201 ×4; first exception: "));
+                                .startsWith("0/2 trials executed exactly once; answered 201 ×4; first exception: "));
     }
 }

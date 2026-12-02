@@ -270,6 +270,11 @@ final class Trial {
         };
     }
 
+    /** @return how many times the ledger shows the trial's intent executed so far */
+    int executionsSoFar() {
+        return oracle.executions(List.of(intentId())).getOrDefault(intentId(), 0);
+    }
+
     /** Asks the ledger what happened. */
     TrialResult end() {
         // The time to a definitive answer is the trial's own intent's.

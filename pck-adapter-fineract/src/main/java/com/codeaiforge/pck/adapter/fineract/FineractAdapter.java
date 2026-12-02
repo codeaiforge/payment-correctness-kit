@@ -20,6 +20,7 @@ import com.codeaiforge.pck.core.target.EnvironmentGuard;
 import com.codeaiforge.pck.core.target.IdempotencyBypass;
 import com.codeaiforge.pck.core.target.KeyPurge;
 import com.codeaiforge.pck.core.target.LedgerOracle;
+import com.codeaiforge.pck.core.target.RecoverableFailure;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import com.codeaiforge.pck.core.target.TargetHandle;
@@ -313,6 +314,12 @@ public final class FineractAdapter implements TargetAdapter {
     @Override
     public Optional<KeyPurge> keyPurge(TargetHandle target) {
         return Optional.of(new FineractKeyPurge(own(target)));
+    }
+
+    /** Blocks a savings account or undoes a loan's disbursement, its error listed as recoverable (ADR-0023). */
+    @Override
+    public Optional<RecoverableFailure> recoverableFailure(TargetHandle target) {
+        return Optional.of(new FineractRecoverableFailure(own(target), DATE.format(LocalDate.now(clock))));
     }
 
     /** Kills the replica that claimed an operation, before its outcome (ADR-0018). */

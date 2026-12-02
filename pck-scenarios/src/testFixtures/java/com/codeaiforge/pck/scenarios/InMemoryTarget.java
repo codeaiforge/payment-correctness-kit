@@ -16,6 +16,7 @@ import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.CrashPoint;
 import com.codeaiforge.pck.core.target.KeyPurge;
 import com.codeaiforge.pck.core.target.LedgerOracle;
+import com.codeaiforge.pck.core.target.RecoverableFailure;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import com.codeaiforge.pck.core.target.TargetHandle;
@@ -58,6 +59,10 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     private boolean noKeyPurge;
     private boolean purgeFails;
     private boolean noBatch;
+    private boolean noRecoverableFailure;
+    private boolean keepKeyOnRecoverableError;
+    private boolean failureDoesNotFail;
+    private final Set<AccountRef> failing = new HashSet<>();
     private final Map<IntentId, String> keyOfIntent = new HashMap<>();
     private final Set<String> stuck = new HashSet<>();
     private AccountRef heldAccount;
@@ -105,6 +110,24 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
     /** A target without a batch in one enclosing transaction, on which F1-S7 cannot run. */
     public synchronized InMemoryTarget withoutBatch() {
         noBatch = true;
+        return this;
+    }
+
+    /** A target that cannot make an operation fail recoverably, on which F1-S8 cannot run. */
+    public synchronized InMemoryTarget withoutRecoverableFailure() {
+        noRecoverableFailure = true;
+        return this;
+    }
+
+    /** Defect for F1-S8: a recoverable error keeps the key, so the retry replays the failure and nothing executes. */
+    public synchronized InMemoryTarget keepKeyOnRecoverableError() {
+        keepKeyOnRecoverableError = true;
+        return this;
+    }
+
+    /** An armed failure that does not make the operation fail. */
+    public synchronized InMemoryTarget failureDoesNotFail() {
+        failureDoesNotFail = true;
         return this;
     }
 
@@ -183,6 +206,13 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
             if (key != null) {
                 keyOfIntent.putIfAbsent(operation.intentId(), key);
             }
+            if (failing.contains(operation.account())) {
+                // A recoverable error releases the key, unless the defect keeps it.
+                if (key != null && keepKeyOnRecoverableError) {
+                    keys.add(key);
+                }
+                return new AttemptOutcome.HttpOutcome(403, Duration.ZERO);
+            }
             if (key != null && stuck.contains(key)) {
                 return new AttemptOutcome.HttpOutcome(425, Duration.ZERO);
             }
@@ -258,6 +288,26 @@ public final class InMemoryTarget implements TargetAdapter, TargetHandle {
                 }
                 return true;
             }
+        });
+    }
+
+    /** A recoverable failure: while armed, the operation's account answers 403 and executes nothing. */
+    @Override
+    public synchronized Optional<RecoverableFailure> recoverableFailure(TargetHandle target) {
+        if (noRecoverableFailure) {
+            return Optional.empty();
+        }
+        return Optional.of(operation -> {
+            synchronized (this) {
+                if (!failureDoesNotFail) {
+                    failing.add(operation.account());
+                }
+            }
+            return () -> {
+                synchronized (this) {
+                    failing.remove(operation.account());
+                }
+            };
         });
     }
 
