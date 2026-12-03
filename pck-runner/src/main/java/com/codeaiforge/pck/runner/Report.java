@@ -4,14 +4,13 @@
  */
 package com.codeaiforge.pck.runner;
 
-import com.codeaiforge.pck.core.model.AttemptOutcome.HttpOutcome;
 import com.codeaiforge.pck.core.model.CellId;
 import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.TrialResult;
 import com.codeaiforge.pck.core.scenario.Verdict;
 import com.codeaiforge.pck.core.stats.Wilson;
+import com.codeaiforge.pck.report.RunSummary;
 import com.codeaiforge.pck.report.ScenarioSummary;
-import com.codeaiforge.pck.report.SummaryMarkdown;
 import com.codeaiforge.pck.scenarios.Rule;
 import com.codeaiforge.pck.scenarios.ScenarioCatalog;
 import com.codeaiforge.pck.scenarios.ScenarioDescriptor;
@@ -27,7 +26,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Builds {@code summary.md} from a results directory, {@code <scenario>/<cell>/<run>.csv}. One section per cell and
+ * Summarises a results directory for {@code summary.md} and {@code summary.json}, {@code <scenario>/<cell>/<run>.csv}. One section per cell and
  * run label: the files one {@code pck run} wrote together. Every file is judged again by its scenario's {@link Rule},
  * from the file alone.
  *
@@ -41,10 +40,10 @@ final class Report {
     private Report() {}
 
     /**
-     * @return the Markdown of {@code summary.md}
+     * @return one summary per cell and run label, sorted by cell, then label
      * @throws IllegalStateException if {@code results} holds no result file, or a file cannot be judged
      */
-    static String build(Path results) throws IOException {
+    static List<RunSummary> build(Path results) throws IOException {
         Map<Run, Map<ScenarioId, Path>> runs =
                 new TreeMap<>(Comparator.comparing((Run r) -> r.cell().value()).thenComparing(Run::label));
         for (ScenarioDescriptor d : ScenarioCatalog.all()) {
@@ -67,27 +66,17 @@ final class Report {
         if (runs.isEmpty()) {
             throw new IllegalStateException("no result files under " + results);
         }
-        StringBuilder out = new StringBuilder("# Summary\n");
+        List<RunSummary> out = new ArrayList<>();
         for (Map.Entry<Run, Map<ScenarioId, Path>> run : runs.entrySet()) {
-            out.append("\n## ")
-                    .append(run.getKey().cell().value())
-                    .append(", run ")
-                    .append(run.getKey().label())
-                    .append("\n\n")
-                    .append(SummaryMarkdown.render(summarise(run.getValue())));
-            List<String> stopped = new ArrayList<>();
+            List<ScenarioId> stopped = new ArrayList<>();
             for (Map.Entry<ScenarioId, Path> file : run.getValue().entrySet()) {
                 if (ResultReader.read(file.getValue()).isEmpty()) {
-                    stopped.add(file.getKey().value());
+                    stopped.add(file.getKey());
                 }
             }
-            if (!stopped.isEmpty()) {
-                out.append("\nStopped before their first trial, no verdict: ")
-                        .append(String.join(", ", stopped))
-                        .append('\n');
-            }
+            out.add(new RunSummary(run.getKey().cell(), run.getKey().label(), summarise(run.getValue()), stopped));
         }
-        return out.toString();
+        return out;
     }
 
     private static List<ScenarioSummary> summarise(Map<ScenarioId, Path> files) throws IOException {
@@ -144,15 +133,10 @@ final class Report {
         return (d.control() ? 0 : all.size()) + all.indexOf(d);
     }
 
-    private static Map<Integer, Integer> statusCounts(List<TrialResult> trials) {
+    private static Map<String, Integer> statusCounts(List<TrialResult> trials) {
         return trials.stream()
                 .flatMap(t -> t.attempts().stream())
-                .<Integer>mapMulti((a, sink) -> {
-                    if (a.outcome() instanceof HttpOutcome h) {
-                        sink.accept(h.status());
-                    }
-                })
-                .collect(Collectors.toMap(s -> s, s -> 1, Integer::sum));
+                .collect(Collectors.toMap(ResultWriter::status, a -> 1, Integer::sum));
     }
 
     private static List<Path> list(Path dir) throws IOException {

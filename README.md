@@ -86,7 +86,7 @@ pck controls --target reference --n 10
 # Run F1-S2 100 times against the reference system; the controls run first
 pck run F1-S2 --target reference --n 100
 
-# Build summary.md from the raw results
+# Build summary.md and summary.json from the raw results
 pck report results/
 ```
 
@@ -102,9 +102,9 @@ pck run F1-S2 --target fineract --db mariadb --replicas 3 --endpoint repayment -
 pck run F1-S2 --target fineract --endpoint repayment --seeded-defect --n 100
 ```
 
-`pck controls` prints one line per control and exits 0 if both pass, or 3 if either fails: the run is then void, and `pck run` runs no scenario after a failed control. After passing controls, `pck run` prints the scenario's verdict and exits 0 if it holds, or 4 if it is refuted (the scenario's event occurred in at least one trial). Usage errors exit 1; features not implemented yet exit 2. Results go to `--results` (default `results/`). `pck report <dir>` judges every result file again from the file alone and writes `<dir>/summary.md`, one table per cell and run; it only reads the result files.
+`pck controls` prints one line per control and exits 0 if both pass, or 3 if either fails: the run is then void, and `pck run` runs no scenario after a failed control. After passing controls, `pck run` prints the scenario's verdict and exits 0 if it holds, or 4 if it is refuted (the scenario's event occurred in at least one trial). Usage errors exit 1; features not implemented yet exit 2. Results go to `--results` (default `results/`). `pck report <dir>` judges every result file again from the file alone and writes `<dir>/summary.md`, one table per cell and run, and `<dir>/summary.json` with the same numbers for CI gates; it only reads the result files.
 
-Each run writes one CSV row per trial (`intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`); a status the target marked as served from its idempotency store reads `200-replayed`. `pck report` turns them into a `summary.md` with, per scenario: event rate, 95% interval (Wilson, or rule-of-three for zero events) and verdict; the HTTP status distribution follows.
+Each run writes one CSV row per trial (`intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`); a status the target marked as served from its idempotency store reads `200-replayed`. `pck report` turns them into a `summary.md` with, per scenario: event rate, 95% interval (Wilson, or rule-of-three for zero events), how often each status occurred over all attempts (`201 ×3, timeout ×3`), and verdict.
 
 ## Testing your own system
 

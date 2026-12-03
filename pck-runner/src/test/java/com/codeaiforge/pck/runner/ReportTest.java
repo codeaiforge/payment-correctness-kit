@@ -14,6 +14,9 @@ import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.ScenarioId;
 import com.codeaiforge.pck.core.scenario.TrialResult;
+import com.codeaiforge.pck.report.RunSummary;
+import com.codeaiforge.pck.report.SummaryJson;
+import com.codeaiforge.pck.report.SummaryMarkdown;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -45,10 +48,35 @@ class ReportTest {
         return Path.of(ReportTest.class.getResource("/report/" + name).toURI());
     }
 
+    /** The fixture's summaries were checked by hand against its result files: verdicts, voids and every status. */
     @Test
-    void buildsTheExpectedSummaryIncludingVoidedRuns() throws Exception {
-        assertThat(Report.build(fixture("results")))
+    void buildsTheExpectedSummariesIncludingVoidedRuns() throws Exception {
+        List<RunSummary> runs = Report.build(fixture("results"));
+        assertThat(SummaryMarkdown.document(runs))
                 .isEqualTo(Files.readString(fixture("summary.md"), StandardCharsets.UTF_8));
+        assertThat(SummaryJson.render(runs))
+                .isEqualTo(Files.readString(fixture("summary.json"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void statusesCountEveryOutcomeByItsLabelReplaysIncluded() throws IOException {
+        write(
+                "C0/c-postgres-r1/r.csv",
+                ResultWriter.HEADER + "\n00000000-0000-4000-8000-000000000001,1,201,1,0.00 EUR,18,1\n");
+        write(
+                "F1-S2/c-postgres-r1/r.csv",
+                ResultWriter.HEADER
+                        + "\n00000000-0000-4000-8000-000000000002,3,timeout;connection-failed;200-replayed,1,0.00"
+                        + " EUR,18,2\n");
+
+        Map<String, Integer> statuses = Report.build(tmp).getFirst().scenarios().stream()
+                .filter(r -> r.id().value().equals("F1-S2"))
+                .findFirst()
+                .orElseThrow()
+                .statusCounts();
+
+        assertThat(statuses)
+                .containsExactlyInAnyOrderEntriesOf(Map.of("timeout", 1, "connection-failed", 1, "200-replayed", 1));
     }
 
     @Test
@@ -66,6 +94,8 @@ class ReportTest {
 
         assertThat(Files.readString(results.resolve("summary.md")))
                 .isEqualTo(Files.readString(fixture("summary.md"), StandardCharsets.UTF_8));
+        assertThat(Files.readString(results.resolve("summary.json")))
+                .isEqualTo(Files.readString(fixture("summary.json"), StandardCharsets.UTF_8));
         assertThat(snapshot(results)).isEqualTo(before);
         assertThat(cmd.execute("report", results.toString()))
                 .as("rebuilding replaces summary.md")
@@ -137,7 +167,7 @@ class ReportTest {
         write("F1-S3/fineract-postgres-r3-deposit/r.csv", ResultWriter.HEADER + row.formatted(2, "1.00"));
         write("F1-S5/fineract-postgres-r3-deposit/r.csv", ResultWriter.HEADER + "\n");
 
-        String summary = Report.build(tmp);
+        String summary = SummaryMarkdown.document(Report.build(tmp));
 
         assertThat(summary)
                 .contains("| C0 |")
@@ -152,7 +182,7 @@ class ReportTest {
         write("F1-S3/fineract-postgres-r1-deposit/r.csv", ResultWriter.HEADER + row.formatted(2, "1.00"));
         write("F1-S1/fineract-postgres-r1-deposit/r.csv", ResultWriter.HEADER + row.formatted(1, "0.00"));
 
-        assertThat(Report.build(tmp)).contains("controls failed: C0 stopped");
+        assertThat(SummaryMarkdown.document(Report.build(tmp))).contains("controls failed: C0 stopped");
     }
 
     void write(String path, String content) throws IOException {

@@ -34,7 +34,7 @@ Each module depends only on what its arrow shows; `pck-architecture-tests` enfor
 flowchart TB
     runner["pck-runner<br/>CLI, ControlGate, TrialLoop,<br/>ResultWriter, ResultReader, Report"]
     scenarios["pck-scenarios<br/>controls, F1 scenarios, Trial, Rule"]
-    report["pck-report<br/>SummaryMarkdown"]
+    report["pck-report<br/>SummaryMarkdown, SummaryJson"]
     faults["pck-faults<br/>FaultProxy, ToxiproxyFaultInjector"]
     oracle["pck-oracle<br/>JdbcLedgerOracle, JdbcCommitSignal"]
     core["pck-core<br/>model, TargetAdapter contract,<br/>IntentLog, AttemptGate, Seeds, stats"]
@@ -122,7 +122,7 @@ Every result file is `results/<scenario>/<cell>/<run>.csv`, created once and lef
 flowchart LR
     csv["results/&lt;scenario&gt;/&lt;cell&gt;/&lt;run&gt;.csv<br/>read-only"] --> reader["ResultReader"]
     reader --> rule["Rule<br/>same as the run's"]
-    rule --> summary["summary.md<br/>one table per cell and run;<br/>failed control: Void"]
+    rule --> summary["summary.md, summary.json<br/>one table per cell and run;<br/>failed control: Void"]
     classDef kit fill:#1f4e79,color:#fff,stroke:#1f4e79
     class reader,rule,summary kit
 ```

@@ -68,7 +68,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 | `pck-oracle` | Read-only JDBC oracle: duplicates, missed executions, ledger drift | `pck-core`, JDBC drivers |
 | `pck-scenarios` | F1 catalogue and controls | `pck-core`, `pck-faults` |
 | `pck-runner` | CLI (`pck`), run orchestration, seeds, raw CSV output | all above, picocli; adapters at runtime only (ADR-0009) |
-| `pck-report` | `summary.md`, intervals, figures | `pck-core` |
+| `pck-report` | `summary.md`, `summary.json`, intervals | `pck-core` |
 | `pck-adapter-reference` | Adapter for `codeaiforge/java-payment-service` | `pck-core`, `pck-oracle`, Testcontainers, JDBC driver |
 | `pck-adapter-fineract` | Adapter for Apache Fineract® (ADR-0011 to ADR-0014) | `pck-core`, `pck-oracle`, Testcontainers, JDBC drivers |
 | `pck-adapter-generic-rest` | YAML-configured REST adapter, started from the target's Compose file (ADR-0026 to ADR-0029) | `pck-core`, `pck-oracle`, Jackson YAML, JDBC drivers |
@@ -110,8 +110,8 @@ The runner finds an adapter by its `name()` through `ServiceLoader`; each adapte
 ## 7. Outputs
 
 - Raw: `results/<scenario>/<cell>/<run>.csv` — `intent_id, attempts, statuses, executions, drift, time_to_answer_ms, seed`. `statuses` lists each attempt's outcome, `;`-separated: the HTTP status (`200-replayed` when the target marked the answer as served from its idempotency store, which the Fineract adapter reads from `x-served-from-cache`), `timeout` or `connection-failed`; a mark is the target's claim, never a verdict. `drift` is Σ over accounts of |actual − expected balance change|, the expected change being one execution of the intent: a duplicate or a missed transfer of 1.00 is a drift of 2.00. `time_to_answer_ms` runs from the first attempt until the first definitive answer arrived; it is empty if none arrived within 60 s.
-- Summary: `results/summary.md` — one table per cell and run label (the files one `pck run` wrote together), per scenario: n, events, rate, 95% interval (Wilson, or rule-of-three upper bound for zero events, capped at 100%), verdict. `pck report` judges each file again with the same rules the run used, from the file alone. A passing control shows as Holds; a failed or missing control shows as Void, and so does every scenario of that run. The file is derived, so rebuilding it replaces it; the result files are only read. The HTTP status distribution is not rendered yet
-- Machine-readable: `results/summary.json`, for CI gates
+- Summary: `results/summary.md` — one table per cell and run label (the files one `pck run` wrote together), per scenario: n, events, rate, 95% interval (Wilson, or rule-of-three upper bound for zero events, capped at 100%), statuses (each attempt's outcome as the result files write it, `200-replayed`, `timeout` and `connection-failed` included, counted over all attempts), verdict. `pck report` judges each file again with the same rules the run used, from the file alone. A passing control shows as Holds; a failed or missing control shows as Void, and so does every scenario of that run. Scenarios whose file has no trial are listed under the table, without a verdict. The file is derived, so rebuilding it replaces it; the result files are only read.
+- Machine-readable: `results/summary.json`, for CI gates: the same runs and numbers as `summary.md`, written by the same `pck report`. Per run: `cell`, `run`, `scenarios` and `stopped`; per scenario: `id`, `n`, `events`, `rate` and `interval` (`method` `wilson` or `rule-of-three`, `lower`, `upper`) as proportions, `verdict` (`holds`, `refuted` or `void`), `evidence`, and `statuses`.
 
 ## 8. Out of scope (v1.x)
 

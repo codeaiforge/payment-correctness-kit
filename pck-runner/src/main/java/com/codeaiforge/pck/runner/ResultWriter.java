@@ -105,7 +105,8 @@ public final class ResultWriter implements AutoCloseable {
         out.flush();
     }
 
-    private static String status(Attempt a) {
+    /** @return the attempt's outcome as a result file writes it */
+    static String status(Attempt a) {
         return switch (a.outcome()) {
             case AttemptOutcome.HttpOutcome h -> h.label();
             case AttemptOutcome.TimedOut t -> "timeout";

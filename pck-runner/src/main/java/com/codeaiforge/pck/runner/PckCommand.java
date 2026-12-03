@@ -16,6 +16,9 @@ import com.codeaiforge.pck.core.target.TargetHandle;
 import com.codeaiforge.pck.faults.FaultInjector;
 import com.codeaiforge.pck.faults.FaultProxy;
 import com.codeaiforge.pck.faults.ToxiproxyFaultInjector;
+import com.codeaiforge.pck.report.RunSummary;
+import com.codeaiforge.pck.report.SummaryJson;
+import com.codeaiforge.pck.report.SummaryMarkdown;
 import com.codeaiforge.pck.scenarios.Control;
 import com.codeaiforge.pck.scenarios.Question;
 import com.codeaiforge.pck.scenarios.ScenarioCatalog;
@@ -392,7 +395,10 @@ public final class PckCommand implements Runnable {
         }
     }
 
-    @Command(name = "report", exitCodeOnInvalidInput = USAGE, description = "Build summary.md from raw results.")
+    @Command(
+            name = "report",
+            exitCodeOnInvalidInput = USAGE,
+            description = "Build summary.md and summary.json from raw results.")
     static final class ReportCommand implements Callable<Integer> {
         @Spec
         CommandSpec spec;
@@ -405,17 +411,19 @@ public final class PckCommand implements Runnable {
             if (!Files.isDirectory(dir)) {
                 throw new ParameterException(spec.commandLine(), "Not a directory: " + dir);
             }
-            String summary;
+            List<RunSummary> runs;
             try {
-                summary = Report.build(dir);
+                runs = Report.build(dir);
             } catch (IllegalStateException e) {
                 spec.commandLine().getErr().println(e.getMessage());
                 return USAGE;
             }
-            // summary.md is derived from the result files, which stay untouched, so rebuilding it replaces it.
-            Path file = dir.resolve("summary.md");
-            Files.writeString(file, summary, StandardCharsets.UTF_8);
-            spec.commandLine().getOut().println("summary: " + file);
+            // Both are derived from the result files, which stay untouched, so rebuilding them replaces them.
+            Path md = dir.resolve("summary.md");
+            Path json = dir.resolve("summary.json");
+            Files.writeString(md, SummaryMarkdown.document(runs), StandardCharsets.UTF_8);
+            Files.writeString(json, SummaryJson.render(runs), StandardCharsets.UTF_8);
+            spec.commandLine().getOut().println("summary: " + md + ", " + json);
             return OK;
         }
     }

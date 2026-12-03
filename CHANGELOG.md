@@ -12,11 +12,13 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 - `pck-adapter-generic-rest`: seeded-defect mode; under `--seeded-defect` every attempt carries a fresh key, as on the reference target, so every YAML target has one. On Formance Ledger v2, F1-S2 is refuted under it.
 - CI runs the controls, F1-S1, F1-S2, F1-S4 and the seeded defect on `targets/formance-ledger.yaml` through the installed `pck` on every push; the README lists it as an example target.
 - `targets/formance-ledger.yaml`: Formance Ledger v2 on PostgreSQL, described in YAML only; `versions.lock` pins `formance-ledger` (v2.4.18) and `formance-postgres`.
+- `pck report` also writes `summary.json`: the same runs and numbers as `summary.md`, for CI gates, with rates and bounds as proportions (`docs/PRODUCT.md` §7).
 
 ### Changed
 
 - The `generic-rest` YAML has no `target` field; it names one currency for its operations, and its balances query returns a `currency` column, as the oracle requires (ADR-0029). The README example is the tested one.
 - `pck --target reference` and `--target fineract` refuse `--config`.
+- `summary.md`: a Statuses column counts every attempt's outcome as the result files write it, `200-replayed`, `timeout` and `connection-failed` included, not HTTP statuses alone.
 
 ## [0.2.0] - 2026-12-02
 
