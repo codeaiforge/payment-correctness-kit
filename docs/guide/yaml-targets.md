@@ -2,6 +2,8 @@
 
 This guide is for anyone testing a REST system the kit has no code for. One YAML file, with the system's own Compose file or the URL of a running environment, is enough: `pck run F1-S2 --target generic-rest --config targets/<name>.yaml`. It documents every key, what the Compose file must provide, and what the kit refuses. [`targets/formance-ledger.yaml`](../../targets/formance-ledger.yaml) is the worked example throughout; [running pck and reading its results](running.md) covers the commands and the output, and [writing a code adapter](adapters.md) covers what YAML cannot.
 
+The keys, placeholders and variables below are stable from v1.0 ([ADR-0031](../adr/0031-what-v1-promises-not-to-break.md)).
+
 ## What a YAML target can run
 
 The controls, F1-S1, F1-S2 and F1-S4, and the seeded defect. F1-S5 to F1-S8 need capabilities only code can provide (a key purge, a crash point, a batch endpoint, a recoverable failure); on a YAML target they are refused before the controls, with exit 1.

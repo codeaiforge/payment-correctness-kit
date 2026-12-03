@@ -38,6 +38,11 @@ final class ComposeTarget implements GenericTarget {
 
     static final String ORACLE_USER = "pck_oracle";
 
+    // The variables a Compose file is given: part of the stable contract (ADR-0031).
+    static final String USER_VARIABLE = "PCK_ORACLE_USER";
+    static final String PASSWORD_VARIABLE = "PCK_ORACLE_PASSWORD";
+    static final String IMAGE_PREFIX = "PCK_IMAGE_";
+
     private static final Logger LOG = LoggerFactory.getLogger(ComposeTarget.class);
 
     private static final long UP_TIMEOUT_MINUTES = 5;
@@ -103,7 +108,7 @@ final class ComposeTarget implements GenericTarget {
     /** @return the read-only user's password, made for this run */
     @Override
     public String oraclePassword() {
-        return env.get("PCK_ORACLE_PASSWORD");
+        return env.get(PASSWORD_VARIABLE);
     }
 
     @Override
@@ -113,10 +118,10 @@ final class ComposeTarget implements GenericTarget {
 
     private static Map<String, String> environment() {
         Map<String, String> env = new HashMap<>();
-        env.put("PCK_ORACLE_USER", ORACLE_USER);
-        env.put("PCK_ORACLE_PASSWORD", hex(16));
+        env.put(USER_VARIABLE, ORACLE_USER);
+        env.put(PASSWORD_VARIABLE, hex(16));
         for (String name : VersionsLock.names()) {
-            env.put("PCK_IMAGE_" + name.toUpperCase(Locale.ROOT).replace('-', '_'), VersionsLock.image(name));
+            env.put(IMAGE_PREFIX + name.toUpperCase(Locale.ROOT).replace('-', '_'), VersionsLock.image(name));
         }
         return Map.copyOf(env);
     }

@@ -140,7 +140,7 @@ A scenario whose file has no trial, because the run stopped before it, is listed
 The same runs and numbers, for CI gates. Rates and bounds are proportions (`0.05`), not percentages.
 
 ```json
-{"runs": [{"cell": "reference-postgres-r1", "run": "20261203T133031Z", "scenarios": [
+{"schemaVersion": 1, "runs": [{"cell": "reference-postgres-r1", "run": "20261203T133031Z", "scenarios": [
   {"id": "F1-S3", "n": 3, "events": 3, "rate": 1.0,
    "interval": {"method": "wilson", "lower": 0.4385029682449546, "upper": 1.0},
    "verdict": "holds", "evidence": "3/3 trials show a duplicate",
@@ -150,6 +150,7 @@ The same runs and numbers, for CI gates. Rates and bounds are proportions (`0.05
 
 | Field | Meaning |
 | --- | --- |
+| `schemaVersion` | `1`. A new field keeps it; removing, renaming or changing the meaning of one raises it ([ADR-0031](../adr/0031-what-v1-promises-not-to-break.md)). |
 | `runs[].cell`, `runs[].run` | The cell id and run label. |
 | `runs[].scenarios[]` | One entry per control and scenario with at least one trial, controls first. |
 | `id`, `n`, `events`, `rate` | As in `summary.md`. |
@@ -170,3 +171,7 @@ A CI gate can fail a build on any `refuted` or `void` verdict, for example with 
 - The kit refuses any target not marked `TEST` or `STAGING`.
 
 [How the kit works](../architecture/overview.md) shows each of these in diagrams.
+
+## What stays stable
+
+From v1.0, scenario IDs, the CLI's commands, flags and exit codes, the result files, `summary.json` and the YAML target schema do not change without a major version; `summary.md`'s layout and verdict wording may. [ADR-0031](../adr/0031-what-v1-promises-not-to-break.md) lists exactly what is promised, and tests pin each part of it.

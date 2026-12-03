@@ -18,6 +18,12 @@ import java.util.stream.Collectors;
  */
 public final class SummaryJson {
 
+    /**
+     * The version of this document's shape (ADR-0031). Adding a field keeps it; removing, renaming or changing the
+     * meaning of one raises it.
+     */
+    public static final int SCHEMA_VERSION = 1;
+
     private SummaryJson() {}
 
     /**
@@ -25,7 +31,8 @@ public final class SummaryJson {
      * @return the document, ending with a newline
      */
     public static String render(List<RunSummary> runs) {
-        return "{\"runs\": [" + runs.stream().map(SummaryJson::run).collect(Collectors.joining(", ")) + "]}\n";
+        return "{\"schemaVersion\": " + SCHEMA_VERSION + ", \"runs\": ["
+                + runs.stream().map(SummaryJson::run).collect(Collectors.joining(", ")) + "]}\n";
     }
 
     private static String run(RunSummary r) {

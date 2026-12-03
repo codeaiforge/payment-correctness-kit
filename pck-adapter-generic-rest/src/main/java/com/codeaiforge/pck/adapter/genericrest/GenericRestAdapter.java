@@ -140,8 +140,8 @@ public final class GenericRestAdapter implements TargetAdapter {
         if (config.oracle().datasource().contains("{{")) {
             throw new IllegalArgumentException("with start.url, oracle.datasource is the database's own JDBC URL");
         }
-        String user = this.environment.get("PCK_ORACLE_USER");
-        String password = this.environment.get("PCK_ORACLE_PASSWORD");
+        String user = this.environment.get(ComposeTarget.USER_VARIABLE);
+        String password = this.environment.get(ComposeTarget.PASSWORD_VARIABLE);
         if (user == null || user.isBlank() || password == null) {
             throw new IllegalArgumentException(
                     "start.url needs PCK_ORACLE_USER and PCK_ORACLE_PASSWORD in the environment: a database user that"
