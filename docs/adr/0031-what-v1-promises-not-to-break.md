@@ -1,6 +1,6 @@
 # ADR-0031: What v1.0 promises not to break
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-12-03
 - **Deciders**: Dimitris Sofianos (maintainer)
 - **Trace**: #35, M4; invariant 5
