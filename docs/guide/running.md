@@ -20,7 +20,7 @@ pck --version
 | `pck controls <cell flags> [--n N] [--results DIR]` | Starts the target and runs both controls, C0 and F1-S3, `N` trials each. |
 | `pck run <scenario-id> <cell flags> [--n N] [--results DIR]` | Starts the target, runs both controls, and then, only if both passed, runs the scenario, `N` trials each. |
 | `pck report <dir>` | Judges every result file under `<dir>` again and writes `<dir>/summary.md` and `<dir>/summary.json`. |
-| `pck --help`, `pck --version` | Prints the command list, or the version. |
+| `pck --help`, `pck --version` | Prints the command list, or the version. Every command also takes `--help`, for example `pck run --help`. |
 
 `pck controls` and `pck run` start the target themselves, put a fault proxy in front of it, and stop everything they started when they finish. A target given by URL is attached to and never stopped.
 

@@ -56,6 +56,14 @@ class PckCommandTest {
         assertThat(r.out()).startsWith("pck ");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"list", "controls", "run", "report"})
+    void everySubcommandAnswersHelpWithoutRunningAnything(String command) {
+        Result r = run(command, "--help");
+        assertThat(r.exit()).isZero();
+        assertThat(r.out()).startsWith("Usage: pck " + command).contains("--help");
+    }
+
     @Test
     void anUnknownTargetIsAUsageErrorNamingTheKnownOnes() {
         Result r = run("controls", "--target", "bogus");

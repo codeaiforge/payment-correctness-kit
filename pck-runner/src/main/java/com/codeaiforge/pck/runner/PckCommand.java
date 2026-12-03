@@ -57,6 +57,8 @@ import picocli.CommandLine.Spec;
  */
 @Command(
         name = "pck",
+        // Inherited, so every subcommand answers --help and --version too.
+        scope = CommandLine.ScopeType.INHERIT,
         mixinStandardHelpOptions = true,
         versionProvider = PckCommand.ManifestVersion.class,
         exitCodeOnInvalidInput = PckCommand.USAGE,
