@@ -6,6 +6,18 @@ This guide is for anyone running the kit against a target for the first time. It
 
 You need Java 21 and Docker. A YAML target started from a Compose file also needs Docker Compose v2.
 
+From v1.0.0, every [release](https://github.com/codeaiforge/payment-correctness-kit/releases) carries `pck-<version>.zip` and its SHA-256, so you can run `pck` without building it:
+
+```bash
+v=1.0.0
+curl -fLO https://github.com/codeaiforge/payment-correctness-kit/releases/download/v$v/pck-$v.zip
+curl -fLO https://github.com/codeaiforge/payment-correctness-kit/releases/download/v$v/pck-$v.zip.sha256
+sha256sum -c pck-$v.zip.sha256 && unzip -q pck-$v.zip
+alias pck="$PWD/pck-$v/bin/pck"
+```
+
+Or build it from source:
+
 ```bash
 ./gradlew :pck-runner:installDist
 alias pck="$PWD/pck-runner/build/install/pck/bin/pck"

@@ -1,0 +1,40 @@
+name: Release assets
+
+# #37: when the maintainer publishes a GitHub release, build pck from its tag and attach the zip and its SHA-256, so
+# outsiders can run pck without building it. The maintainer still creates the tag and the release (CONTRIBUTING.md,
+# Releases); this only uploads. An asset is written once: if one exists already, the job fails rather than replace it.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: ./gradlew :pck-runner:distZip --no-daemon
+      # The zip must be the version the tag names: a -SNAPSHOT or a mismatch means the tag is on the wrong commit.
+      - name: Check the version and attach
+        run: |
+          version="${TAG#v}"
+          zip="pck-runner/build/distributions/pck-$version.zip"
+          test -f "$zip" || { echo "::error::no $zip: the build's version does not match $TAG"; exit 1; }
+          dir="$RUNNER_TEMP/pck"
+          unzip -q "$zip" -d "$dir"
+          got="$("$dir/pck-$version/bin/pck" --version)"
+          test "$got" = "pck $version" || { echo "::error::pck --version printed '$got', expected 'pck $version'"; exit 1; }
+          (cd pck-runner/build/distributions && sha256sum "pck-$version.zip" > "pck-$version.zip.sha256")
+          gh release upload "$TAG" "$zip" "$zip.sha256"

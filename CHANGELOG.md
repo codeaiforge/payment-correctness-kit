@@ -13,6 +13,7 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 - `docs/guide/adapters.md`: writing a code adapter: the `TargetAdapter` contract and the properties it is given, each optional capability and the scenario that needs it, registration through `ServiceLoader`, the rules `pck-architecture-tests` enforces, and how to test an adapter.
 - ADR-0031, the v1.0 stability contract: scenario IDs, the CLI, the result files, `summary.json` and the YAML target schema change only with a major version; `summary.md` and the Java API are not part of it. `StableContractTest` and `StableYamlSchemaTest` pin each surface.
 - Issue forms for a bug, a new system and a scenario proposal; vulnerabilities, in the kit or in a tested system, are routed to `SECURITY.md` instead of a public issue.
+- `.github/workflows/release.yml`: when the maintainer publishes a release, CI builds `pck` from its tag, checks that `pck --version` matches the tag, and attaches `pck-<version>.zip` and its SHA-256; an existing asset is never replaced. The README and the running guide install from it, from v1.0.0.
 
 ### Changed
 
