@@ -151,6 +151,12 @@ The cell is named after the file: `my-psp-postgres-r1`. `pck` starts the Compose
 
 Adapters shipped with v1.0: `reference`, `fineract`, `generic-rest`.
 
+Example targets in [`targets/`](targets/), described in YAML only and run by CI on every push:
+
+| Target | System | Cell |
+| --- | --- | --- |
+| [`formance-ledger.yaml`](targets/formance-ledger.yaml) | Formance Ledger v2 (v2.4.18) on PostgreSQL 16 | `formance-ledger-postgres-r1` |
+
 ## Results you can trust
 
 - **Reproducible:** container images are pinned by digest, and every result row carries its random seed.

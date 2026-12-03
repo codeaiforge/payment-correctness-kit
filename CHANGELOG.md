@@ -10,6 +10,7 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 
 - `pck-adapter-generic-rest`: drives a REST system described in YAML only, `pck ... --target generic-rest --config <name>.yaml`; the cell is named after the file, e.g. `formance-ledger-postgres-r1` (ADR-0028). The target's own Compose file starts it through the `docker compose` command, which gets the oracle's read-only user and a password made for the run, and every `versions.lock` image (ADR-0026). The commit signal is the YAML's executions query narrowed to one intent (ADR-0027); an optional `replayedHeader` marks replays as `200-replayed`.
 - `pck-adapter-generic-rest`: seeded-defect mode; under `--seeded-defect` every attempt carries a fresh key, as on the reference target, so every YAML target has one. On Formance Ledger v2, F1-S2 is refuted under it.
+- CI runs the controls, F1-S1, F1-S2, F1-S4 and the seeded defect on `targets/formance-ledger.yaml` through the installed `pck` on every push; the README lists it as an example target.
 - `targets/formance-ledger.yaml`: Formance Ledger v2 on PostgreSQL, described in YAML only; `versions.lock` pins `formance-ledger` (v2.4.18) and `formance-postgres`.
 
 ### Changed
