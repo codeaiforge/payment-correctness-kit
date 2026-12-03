@@ -73,6 +73,17 @@ class GenericRestAdapterTest {
     }
 
     @Test
+    void underTheSeededDefectEveryAttemptGetsAFreshKey() {
+        var bypass = adapter.idempotencyBypass().orElseThrow();
+        bypass.enable();
+        String first = adapter.key(intent, new KeyPolicy.SameKey("k1"));
+        String second = adapter.key(intent, new KeyPolicy.SameKey("k1"));
+        assertThat(first).isNotEqualTo("k1").isNotEqualTo(second);
+        bypass.disable();
+        assertThat(adapter.key(intent, new KeyPolicy.SameKey("k1"))).isEqualTo("k1");
+    }
+
+    @Test
     void theCommitSignalNarrowsTheExecutionsQueryToOneExecutedIntent() {
         assertThat(GenericRestAdapter.committedSql("SELECT r AS intent_id, 1 AS executions FROM t\n"))
                 .isEqualTo("SELECT 1 FROM (SELECT r AS intent_id, 1 AS executions FROM t) pck_e"

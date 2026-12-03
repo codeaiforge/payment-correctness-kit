@@ -16,6 +16,7 @@ import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.EnvironmentGuard;
+import com.codeaiforge.pck.core.target.IdempotencyBypass;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
@@ -37,6 +38,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.mariadb.jdbc.MariaDbDataSource;
@@ -62,6 +64,7 @@ public final class GenericRestAdapter implements TargetAdapter {
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final Map<IntentId, AtomicInteger> freshKeys = new ConcurrentHashMap<>();
+    private final AtomicBoolean bypassed = new AtomicBoolean();
     private GenericRestConfig config;
 
     @Override
@@ -166,6 +169,25 @@ public final class GenericRestAdapter implements TargetAdapter {
                 dataSource(own(target)), committedSql(config.oracle().executions()), COMMIT_READ_INTERVAL);
     }
 
+    /**
+     * Seeded-defect mode: while enabled, every attempt carries a fresh key, so the target sees each retry as new, as
+     * on the reference target. It needs nothing from the target, so every YAML target has it.
+     */
+    @Override
+    public Optional<IdempotencyBypass> idempotencyBypass() {
+        return Optional.of(new IdempotencyBypass() {
+            @Override
+            public void enable() {
+                bypassed.set(true);
+            }
+
+            @Override
+            public void disable() {
+                bypassed.set(false);
+            }
+        });
+    }
+
     @Override
     public void close() {
         http.close();
@@ -198,17 +220,21 @@ public final class GenericRestAdapter implements TargetAdapter {
     }
 
     String key(IntentId intent, KeyPolicy policy) {
-        return switch (policy) {
-            case KeyPolicy.SameKey k -> k.key();
-            case KeyPolicy.ReusedKeyDifferentPayload k -> k.key();
-            case KeyPolicy.NoKey k -> {
-                int attempt = freshKeys
-                        .computeIfAbsent(intent, i -> new AtomicInteger())
-                        .incrementAndGet();
-                yield UUID.nameUUIDFromBytes((intent.value() + "/" + attempt).getBytes(StandardCharsets.UTF_8))
-                        .toString();
+        if (!bypassed.get()) {
+            switch (policy) {
+                case KeyPolicy.SameKey k -> {
+                    return k.key();
+                }
+                case KeyPolicy.ReusedKeyDifferentPayload k -> {
+                    return k.key();
+                }
+                case KeyPolicy.NoKey k -> {}
             }
-        };
+        }
+        int attempt =
+                freshKeys.computeIfAbsent(intent, i -> new AtomicInteger()).incrementAndGet();
+        return UUID.nameUUIDFromBytes((intent.value() + "/" + attempt).getBytes(StandardCharsets.UTF_8))
+                .toString();
     }
 
     private ComposeTarget own(TargetHandle target) {

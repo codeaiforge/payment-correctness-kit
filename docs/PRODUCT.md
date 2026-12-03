@@ -80,7 +80,7 @@ Gradle (Kotlin DSL) multi-module build, Java 21.
 2. `operation(intentId)` — a valid operation for this target, with accounts it knows and an amount it accepts; scenarios know no target, so they take their operations from here (ADR-0010).
 3. `send(endpoint, Operation, KeyPolicy)` — submit one business operation to `endpoint`: the target's own base URI, or the fault proxy in front of it (ADR-0008); return the raw HTTP outcome.
 4. `oracle()` — read-only queries returning executions per `intent_id` and balances per account.
-5. `bypassIdempotency()` (optional) — enables seeded-defect mode. The reference adapter switches on a running target (a fresh key per attempt); the Fineract adapter starts the study's build with the idempotency check removed (`fineract-seeded-defect` in `versions.lock`), so it is enabled before the target starts and refused after.
+5. `bypassIdempotency()` (optional) — enables seeded-defect mode. The reference and generic-rest adapters switch on a running target (a fresh key per attempt); the Fineract adapter starts the study's build with the idempotency check removed (`fineract-seeded-defect` in `versions.lock`), so it is enabled before the target starts and refused after.
 6. `crashPoint()` (optional) — kills the process that claimed an operation, before its outcome, inside a window the target holds open, then restarts it (ADR-0018).
 7. `keyPurge()` (optional) — makes the target forget its processed keys through its own purge, for F1-S5 (ADR-0020).
 8. `batch()` (optional) — sends an operation as the only request of a batch the target runs in one enclosing transaction, and returns the status the target gave that request, for F1-S7 (ADR-0021).

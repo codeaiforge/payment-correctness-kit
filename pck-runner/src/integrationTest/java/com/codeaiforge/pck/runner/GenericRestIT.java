@@ -59,4 +59,31 @@ class GenericRestIT {
             assertThat(rows).as(String.join("\n", rows)).hasSize(3);
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void seededDefectTheOracleReportsTheDuplicateOnAYamlTarget() {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        var cmd = PckCommand.commandLine();
+        cmd.setOut(new PrintWriter(out, true));
+        cmd.setErr(new PrintWriter(err, true));
+
+        int exit = cmd.execute(
+                "run",
+                "F1-S2",
+                "--target",
+                "generic-rest",
+                "--config",
+                YAML.toString(),
+                "--seeded-defect",
+                "--n",
+                "2",
+                "--results",
+                results.toString());
+
+        assertThat(exit).as(out + "\n" + err).isEqualTo(PckCommand.REFUTED);
+        assertThat(out.toString()).contains("F1-S2  REFUTED");
+        assertThat(results.resolve("F1-S2").resolve("formance-ledger-postgres-r1-seeded-defect"))
+                .isDirectory();
+    }
 }
