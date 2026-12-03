@@ -11,7 +11,7 @@ fun lib(alias: String) = libs.findLibrary(alias).get()
 fun ver(alias: String) = libs.findVersion(alias).get().requiredVersion
 
 group = "com.codeaiforge"
-version = "0.2.0"
+version = "0.3.0"
 
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 

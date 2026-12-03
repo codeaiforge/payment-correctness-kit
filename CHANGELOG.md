@@ -6,6 +6,10 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
+M3: any REST system from YAML; a third system, Formance Ledger v2, tested with YAML only.
+
 ### Added
 
 - `pck-adapter-generic-rest`: drives a REST system described in YAML only, `pck ... --target generic-rest --config <name>.yaml`; the cell is named after the file, e.g. `formance-ledger-postgres-r1` (ADR-0028). The target's own Compose file starts it through the `docker compose` command, which gets the oracle's read-only user and a password made for the run, and every `versions.lock` image (ADR-0026). The commit signal is the YAML's executions query narrowed to one intent (ADR-0027); an optional `replayedHeader` marks replays as `200-replayed`.
