@@ -35,7 +35,7 @@ You remain responsible for every line: understand it, test it, and sign it off.
 1. Open an issue first for anything larger than a small fix, especially new scenarios or adapters.
 2. Fork, create a branch named `type/short-description` (for example `feat/f1-s9-key-expiry`).
 3. Follow [Conventional Commits](https://www.conventionalcommits.org/): `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`.
-4. Run `./gradlew check` locally. It must pass, including the controls against the `reference` target.
+4. Run `./gradlew check` locally. It must pass, including the controls against the `reference` target. It needs Java 21, Docker, and Docker Compose v2 for the YAML target's tests, and takes about 20 minutes, most of it the integration tests.
 5. Open a pull request using the template and fill in every section.
 
 ## Releases
@@ -45,12 +45,12 @@ Each milestone in `docs/PRODUCT.md` §10 is one version: M1 `v0.1.0`, M2 `v0.2.0
 1. Every issue of the milestone is closed and CI is green on `main`.
 2. A release commit on `main`, `chore(release): <version>`: the version in `build-logic/src/main/kotlin/pck.java-conventions.gradle.kts` loses `-SNAPSHOT`, and `CHANGELOG.md` renames `[Unreleased]` to `[<version>] - <date>` and opens a new, empty `[Unreleased]`. Anyone may prepare it, Claude Code included.
 3. CI is green on the release commit.
-4. The maintainer creates a signed, annotated tag `v<version>` on that commit (`git tag -s v0.1.0 -m "v0.1.0"`), pushes it, publishes a GitHub release from it with the version's CHANGELOG section, and closes the milestone. Only the maintainer creates tags and releases.
+4. The maintainer creates a signed, annotated tag `v<version>` on that commit, with a message that says what the version delivers: the milestone, its scenarios and targets, the images it pins, its ADRs, how it was verified, and its closed issues (`git tag -s v0.3.0 -F tag-message.txt`; `git show v0.1.0` is an example). The maintainer pushes it, publishes a GitHub release from it with the version's CHANGELOG section, and closes the milestone. Only the maintainer creates tags and releases.
 5. The next commit, `chore(release): start <next>-SNAPSHOT`, sets the next milestone's version with `-SNAPSHOT`.
 
 ## Proposing a scenario
 
-A scenario proposal must include:
+Scenario IDs are stable: an ID is never renumbered or reused, and from v1.0 a scenario's meaning changes only with a major version ([ADR-0031](docs/adr/0031-what-v1-promises-not-to-break.md)). A scenario proposal must include:
 
 - **ID and family** (for example `F1-S9`)
 - **Question:** one sentence, answerable yes/no from the ledger
@@ -61,11 +61,11 @@ A scenario proposal must include:
 
 ## Writing an adapter
 
-Prefer the `generic-rest` YAML adapter. Write a Java adapter only when YAML cannot express the target (for example, non-HTTP transports or multi-step operations). An adapter must:
+Prefer a YAML target ([the YAML target reference](docs/guide/yaml-targets.md)). Write a Java adapter only when YAML cannot express the target, for example a signed token, several requests per operation, or a scenario beyond F1-S1, F1-S2 and F1-S4 ([writing a code adapter](docs/guide/adapters.md)). An adapter must:
 
 - implement the `TargetAdapter` interface in `pck-core` and nothing else from the core's internals;
 - supply read-only oracle queries; the oracle connection must never write;
-- include an integration test that runs `C0` and `F1-S3` against the target.
+- include integration tests that pass both controls against the target, and prove with `--seeded-defect` that the oracle detects the failure each scenario it supports targets.
 
 ## Code style
 

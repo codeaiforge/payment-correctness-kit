@@ -1,0 +1,36 @@
+name: Scenario proposal
+description: A new failure scenario, following CONTRIBUTING.md, "Proposing a scenario".
+labels: [enhancement]
+body:
+  - type: input
+    id: question
+    attributes:
+      label: Question
+      description: One sentence, answerable yes or no from the ledger.
+    validations:
+      required: true
+  - type: textarea
+    id: fault
+    attributes:
+      label: Fault model
+      description: What is injected, and which commit event triggers it. Never a fixed delay.
+    validations:
+      required: true
+  - type: textarea
+    id: prediction
+    attributes:
+      label: Prediction for the reference system, and why
+    validations:
+      required: true
+  - type: textarea
+    id: control
+    attributes:
+      label: Positive control
+      description: How we know the oracle would detect the failure the scenario targets.
+    validations:
+      required: true
+  - type: textarea
+    id: metrics
+    attributes:
+      label: Metrics
+      description: Which of duplicates, missed executions, drift or time to answer it reports.

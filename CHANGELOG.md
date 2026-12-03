@@ -12,10 +12,12 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 - `docs/guide/yaml-targets.md`: the YAML target reference: every key and placeholder, the two queries' contracts, what a Compose file must provide, URL mode, what is refused and why, and the first checks to run on a new target.
 - `docs/guide/adapters.md`: writing a code adapter: the `TargetAdapter` contract and the properties it is given, each optional capability and the scenario that needs it, registration through `ServiceLoader`, the rules `pck-architecture-tests` enforces, and how to test an adapter.
 - ADR-0031, the v1.0 stability contract: scenario IDs, the CLI, the result files, `summary.json` and the YAML target schema change only with a major version; `summary.md` and the Java API are not part of it. `StableContractTest` and `StableYamlSchemaTest` pin each surface.
+- Issue forms for a bug, a new system and a scenario proposal; vulnerabilities, in the kit or in a tested system, are routed to `SECURITY.md` instead of a public issue.
 
 ### Changed
 
 - `summary.json` starts with `schemaVersion`: 1.
+- CONTRIBUTING: what `check` needs, a tag message that says what the version delivers, stable scenario IDs, and the adapter guides; SECURITY: reports go through GitHub's private vulnerability reporting, or to `security@codeaiforge.com`, and which versions receive fixes from v1.0.
 
 ### Fixed
 

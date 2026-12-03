@@ -1,0 +1,35 @@
+name: Testing a new system
+description: A system you want to test, or a YAML target that does not fit it.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Read docs/guide/yaml-targets.md first: most REST systems need only a YAML file. Never post credentials, and
+        never post a finding that could let someone move, duplicate or lose funds; follow SECURITY.md.
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Its name and version, and a link if it is public.
+    validations:
+      required: true
+  - type: textarea
+    id: operation
+    attributes:
+      label: The operation and its idempotency
+      description: The request that moves money, and how the system deduplicates it (a key header, a reference, nothing).
+    validations:
+      required: true
+  - type: textarea
+    id: ledger
+    attributes:
+      label: The ledger
+      description: Where executions and balances are stored, and the database.
+    validations:
+      required: true
+  - type: textarea
+    id: gap
+    attributes:
+      label: What the YAML cannot express
+      description: Leave empty if you have not tried a YAML target yet.

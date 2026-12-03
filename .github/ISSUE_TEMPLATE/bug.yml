@@ -1,0 +1,35 @@
+name: Bug in the kit
+description: pck crashed, refused something it should accept, or produced a wrong result file or summary.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        If a run showed a system under test that could move, duplicate or lose funds, stop: do not describe it here.
+        Follow SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `pck --version`, or the commit.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: The full pck command, its exit code, and what it printed. Remove any credentials.
+      render: console
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Result files
+      description: The relevant rows of the result CSV, or summary.json, if the problem is in them.

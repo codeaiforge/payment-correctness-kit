@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability in this kit
+    url: https://github.com/codeaiforge/payment-correctness-kit/security/advisories/new
+    about: Privately, through GitHub. Never in a public issue.
+  - name: A finding about a system the kit tested
+    url: https://github.com/codeaiforge/payment-correctness-kit/blob/main/SECURITY.md#findings-about-other-systems
+    about: Report it to that system's maintainers, never here. SECURITY.md says how.
