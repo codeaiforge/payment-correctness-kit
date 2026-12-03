@@ -130,8 +130,8 @@ The code is free. Revenue comes from services built on it:
 | Milestone | Version | Content | Done when |
 | --- | --- | --- | --- |
 | M1 | `v0.1.0` | `pck-core`, `pck-oracle`, `pck-faults` (lost response), `pck-runner`, `reference` adapter, C0, F1-S1–S3 | Both controls pass against `java-payment-service` (done 2026-12-01, #9) |
-| M2 | `v0.2.0` | `fineract` adapter, F1-S4–S8, crash faults, 3 replicas, MariaDB, seeded defect on Fineract (#14) | The Fineract study runs end to end with one command |
-| M3 | `v0.3.0` | `generic-rest` adapter, seeded-defect mode for the other adapters, `pck-report` polish | A third system tested with YAML only |
+| M2 | `v0.2.0` | `fineract` adapter, F1-S4–S8, crash faults, 3 replicas, MariaDB, seeded defect on Fineract (#14) | The Fineract study runs end to end with one command (done 2026-12-02, #24) |
+| M3 | `v0.3.0` | `generic-rest` adapter, seeded-defect mode for the other adapters, `pck-report` polish | A third system tested with YAML only: Formance Ledger v2, in CI on every push (done 2026-12-03, #31) |
 | M4 | `v1.0.0` | v1.0 release, documentation, repository made public with the Fineract study | Public tag and case-study page live |
 
 Each milestone ends with its version's tag, created by the maintainer once the milestone's issues are closed and CI is green (CONTRIBUTING.md, Releases). The Fineract study pins the kit by tag: its `prereg-v1` follows `v0.2.0`.
