@@ -149,7 +149,7 @@ The cell is named after the file: `my-psp-postgres-r1`. `pck` starts the Compose
 
 To test an environment that is already running, such as staging, give `start: {url: https://staging.example:443}` instead of a Compose file, and the database's own JDBC URL as `oracle.datasource`. pck then needs `--environment TEST` or `--environment STAGING`, with no default, and refuses `PRODUCTION`. It reads the oracle's credentials from `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD` in its environment, which must be a database user that may only read; it never stops an environment it did not start.
 
-Adapters shipped with v1.0: `reference`, `fineract`, `generic-rest`.
+Adapters shipped with v1.0: `reference`, `fineract`, `generic-rest`. A system YAML cannot describe gets an adapter in code: see [writing a code adapter](docs/guide/adapters.md).
 
 Example targets in [`targets/`](targets/), described in YAML only and run by CI on every push:
 

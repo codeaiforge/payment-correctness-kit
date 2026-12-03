@@ -1,6 +1,6 @@
 # The YAML target reference
 
-This guide is for anyone testing a REST system the kit has no code for. One YAML file, with the system's own Compose file or the URL of a running environment, is enough: `pck run F1-S2 --target generic-rest --config targets/<name>.yaml`. It documents every key, what the Compose file must provide, and what the kit refuses. [`targets/formance-ledger.yaml`](../../targets/formance-ledger.yaml) is the worked example throughout; [running pck and reading its results](running.md) covers the commands and the output.
+This guide is for anyone testing a REST system the kit has no code for. One YAML file, with the system's own Compose file or the URL of a running environment, is enough: `pck run F1-S2 --target generic-rest --config targets/<name>.yaml`. It documents every key, what the Compose file must provide, and what the kit refuses. [`targets/formance-ledger.yaml`](../../targets/formance-ledger.yaml) is the worked example throughout; [running pck and reading its results](running.md) covers the commands and the output, and [writing a code adapter](adapters.md) covers what YAML cannot.
 
 ## What a YAML target can run
 

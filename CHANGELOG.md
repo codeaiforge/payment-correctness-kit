@@ -10,6 +10,7 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 
 - `docs/guide/running.md`: running `pck` and reading its results: every command, flag and exit code, the scenarios' events, the result CSV columns, `summary.md` and every `summary.json` field, with a worked example and a CI gate on `summary.json`. The README keeps the quick start and links to it.
 - `docs/guide/yaml-targets.md`: the YAML target reference: every key and placeholder, the two queries' contracts, what a Compose file must provide, URL mode, what is refused and why, and the first checks to run on a new target.
+- `docs/guide/adapters.md`: writing a code adapter: the `TargetAdapter` contract and the properties it is given, each optional capability and the scenario that needs it, registration through `ServiceLoader`, the rules `pck-architecture-tests` enforces, and how to test an adapter.
 
 ### Fixed
 
