@@ -6,6 +6,10 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 
 ## [Unreleased]
 
+### Added
+
+- `docs/guide/running.md`: running `pck` and reading its results: every command, flag and exit code, the scenarios' events, the result CSV columns, `summary.md` and every `summary.json` field, with a worked example and a CI gate on `summary.json`. The README keeps the quick start and links to it.
+
 ## [0.3.0] - 2026-12-03
 
 M3: any REST system from YAML; a third system, Formance Ledger v2, tested with YAML only.
