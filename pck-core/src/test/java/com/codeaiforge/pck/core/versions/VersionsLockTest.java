@@ -21,6 +21,14 @@ class VersionsLockTest {
     }
 
     @Test
+    void namesListsEveryPinnedImage() {
+        assertThat(VersionsLock.names())
+                .contains("postgres", "toxiproxy", "fineract")
+                .isSorted();
+        VersionsLock.names().forEach(VersionsLock::image);
+    }
+
+    @Test
     void unknownImageIsRefused() {
         assertThatIllegalStateException().isThrownBy(() -> VersionsLock.image("nope"));
     }

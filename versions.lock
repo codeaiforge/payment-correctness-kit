@@ -31,3 +31,10 @@ fineract-postgres=postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53f
 fineract-mariadb=mariadb@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 # haproxy:3.2-alpine, the round-robin load balancer in front of several replicas (PROTOCOL.md §3, #17).
 haproxy=haproxy@sha256:6e68cf7542cc9e23f052ce6bf95af9d3373685fe1f766caa58a6620188f34099
+
+# Formance Ledger v2, the third system, tested with YAML only (#30, targets/formance-ledger.yaml). v2 is the last line
+# that keeps its ledger in PostgreSQL; v3 moved to an embedded store the read-only SQL oracle cannot read.
+# ghcr.io/formancehq/ledger:v2.4.18
+formance-ledger=ghcr.io/formancehq/ledger@sha256:cd4aed286a5e59e9a656a4bbd2db3f5f53f617be0423ed0ab6ac58dfcf46062a
+# postgres:16-alpine, the same image as fineract-postgres.
+formance-postgres=postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d

@@ -278,6 +278,7 @@ public final class PckCommand implements Runnable {
     static final class CellOptions {
 
         private static final Pattern ENDPOINT = Pattern.compile("[a-z][a-z0-9]*");
+        private static final Pattern CONFIG = Pattern.compile("([a-z][a-z0-9-]*)\\.ya?ml");
 
         @Option(names = "--target", required = true, description = "Target adapter name.")
         String target;
@@ -303,6 +304,12 @@ public final class PckCommand implements Runnable {
                         + " transfer).")
         String endpoint;
 
+        @Option(
+                names = "--config",
+                description = "The target's YAML file, for generic-rest; the cell is named after the file, not the"
+                        + " adapter (ADR-0028).")
+        Path config;
+
         void validate(CommandSpec spec) {
             if (replicas < 1) {
                 throw new ParameterException(spec.commandLine(), "--replicas must be >= 1: " + replicas);
@@ -310,10 +317,19 @@ public final class PckCommand implements Runnable {
             if (endpoint != null && !ENDPOINT.matcher(endpoint).matches()) {
                 throw new ParameterException(spec.commandLine(), "--endpoint must be lower-case letters and digits");
             }
+            if (config != null
+                    && !CONFIG.matcher(config.getFileName().toString()).matches()) {
+                throw new ParameterException(
+                        spec.commandLine(), "--config must name a <lower-case-name>.yaml file: " + config);
+            }
         }
 
+        /** The target named by {@code --config}'s file, else the adapter's name. */
         CellId id(String adapterName) {
-            return new CellId(adapterName + "-" + db.name().toLowerCase(Locale.ROOT) + "-r" + replicas
+            String target = config == null
+                    ? adapterName
+                    : CONFIG.matcher(config.getFileName().toString()).replaceFirst("$1");
+            return new CellId(target + "-" + db.name().toLowerCase(Locale.ROOT) + "-r" + replicas
                     + (endpoint == null ? "" : "-" + endpoint)
                     + (seededDefect ? "-seeded-defect" : ""));
         }
@@ -330,6 +346,9 @@ public final class PckCommand implements Runnable {
             p.put("replicas", Integer.toString(replicas));
             if (endpoint != null) {
                 p.put("endpoint", endpoint);
+            }
+            if (config != null) {
+                p.put("config", config.toAbsolutePath().toString());
             }
             return p;
         }

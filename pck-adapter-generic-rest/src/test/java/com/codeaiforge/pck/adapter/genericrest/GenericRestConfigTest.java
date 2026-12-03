@@ -11,7 +11,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
@@ -35,14 +38,27 @@ class GenericRestConfigTest {
     }
 
     @Test
+    void theReadmeShowsTheTestedExample() throws IOException {
+        String readme = Files.readString(Path.of("../README.md"));
+        assertThat(readme).contains(readmeYaml());
+    }
+
+    @Test
     void loadsTheReadmeExample() {
         GenericRestConfig c = readmeExample();
-        assertThat(c.target()).isEqualTo("my-psp");
-        assertThat(c.start().compose()).isEqualTo("./docker-compose.yml");
-        assertThat(c.operation().method()).isEqualTo("POST");
+        assertThat(c.start().compose()).isEqualTo("my-psp.compose.yml");
+        assertThat(c.start().port()).isEqualTo(8080);
         assertThat(c.operation().idempotencyHeader()).isEqualTo("Idempotency-Key");
+        assertThat(c.operation().amount()).isEqualByComparingTo(new BigDecimal("1.00"));
         assertThat(c.operation().body()).contains("{{intent_id}}");
-        assertThat(c.oracle().executions()).startsWith("SELECT reference AS intent_id");
+        assertThat(c.oracle().balances()).contains("currency");
+    }
+
+    @Test
+    void loadsTheFormanceTarget() throws IOException {
+        GenericRestConfig c = GenericRestConfig.load(Path.of("../targets/formance-ledger.yaml"));
+        assertThat(c.operation().replayedHeader()).isEqualTo("Idempotency-Hit");
+        assertThat(c.oracle().datasource()).startsWith("jdbc:postgresql:");
     }
 
     @Test
@@ -57,12 +73,23 @@ class GenericRestConfigTest {
     }
 
     @Test
-    void rejectsMissingFieldsAndUnknownKeys() {
+    void rejectsMissingFieldsBadValuesAndUnknownKeys() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() ->
-                        GenericRestConfig.load(new StringReader(readmeYaml().replace("target: my-psp\n", ""))))
-                .withMessageContaining("target is required");
+                .isThrownBy(() -> load(readmeYaml().replace("  currency: EUR\n", "")))
+                .withMessageContaining("operation.currency is required");
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> GenericRestConfig.load(new StringReader(readmeYaml() + "retries: 3\n")));
+                .isThrownBy(() -> load(readmeYaml().replace("currency: EUR", "currency: EURO")))
+                .withMessageContaining("ISO 4217");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> load(readmeYaml().replace("amount: \"1.00\"", "amount: \"0\"")))
+                .withMessageContaining("> 0");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> load(readmeYaml().replace("  service: db\n", "")))
+                .withMessageContaining("oracle.service");
+        assertThatIllegalArgumentException().isThrownBy(() -> load(readmeYaml() + "retries: 3\n"));
+    }
+
+    private static GenericRestConfig load(String yaml) throws IOException {
+        return GenericRestConfig.load(new StringReader(yaml));
     }
 }

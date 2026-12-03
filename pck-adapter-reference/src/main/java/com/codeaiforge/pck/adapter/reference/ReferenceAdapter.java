@@ -105,6 +105,9 @@ public final class ReferenceAdapter implements TargetAdapter {
         if (!config.properties().getOrDefault("replicas", "1").equals("1")) {
             throw new IllegalArgumentException("the reference target runs one instance; drop --replicas");
         }
+        if (config.properties().containsKey("config")) {
+            throw new IllegalArgumentException("the reference target takes no YAML; drop --config");
+        }
         return ReferenceTarget.start();
     }
 

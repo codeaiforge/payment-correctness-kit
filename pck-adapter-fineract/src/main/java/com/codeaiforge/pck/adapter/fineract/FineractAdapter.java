@@ -152,6 +152,9 @@ public final class FineractAdapter implements TargetAdapter {
         if (replicas < 1) {
             throw new IllegalArgumentException("replicas must be >= 1: " + replicas);
         }
+        if (config.properties().containsKey("config")) {
+            throw new IllegalArgumentException("the fineract target takes no YAML; drop --config");
+        }
         this.endpoint = chosen;
         started = true;
         return FineractTarget.start(

@@ -1,0 +1,52 @@
+# Formance Ledger v2 on PostgreSQL, for targets/formance-ledger.yaml. pck starts it with `docker compose` and sets
+# every ${PCK_...} variable: the images from versions.lock, and the oracle's read-only user with a password made for
+# the run (ADR-0026). Nothing here is a real credential: the database lives only as long as the run.
+name: formance-ledger
+
+services:
+  postgres:
+    image: ${PCK_IMAGE_FORMANCE_POSTGRES:?run through pck}
+    environment:
+      POSTGRES_DB: ledger
+      POSTGRES_PASSWORD: ${PCK_ORACLE_PASSWORD:?run through pck}-owner
+      PCK_ORACLE_USER: ${PCK_ORACLE_USER:?run through pck}
+      PCK_ORACLE_PASSWORD: ${PCK_ORACLE_PASSWORD}
+    configs:
+      - source: oracle-user
+        target: /docker-entrypoint-initdb.d/oracle-user.sh
+    ports:
+      - "5432"
+    healthcheck:
+      # Over TCP: during its init scripts the image runs a server on the socket only, which must not count as ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ledger"]
+      interval: 1s
+      retries: 60
+
+  ledger:
+    image: ${PCK_IMAGE_FORMANCE_LEDGER:?run through pck}
+    command:
+      - serve
+      - --postgres-uri=postgres://postgres:${PCK_ORACLE_PASSWORD}-owner@postgres:5432/ledger?sslmode=disable
+      - --auto-upgrade
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3068"
+    # Healthy once the ledger every operation posts to exists: the check creates it, or finds it already there.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -X POST http://localhost:3068/v2/pck || curl -sf http://localhost:3068/v2/pck"]
+      interval: 1s
+      retries: 120
+
+configs:
+  # The oracle's user may read every table Formance creates, now and later, and write none (invariant 1).
+  oracle-user:
+    content: |
+      #!/bin/sh
+      set -e
+      psql -v ON_ERROR_STOP=1 -U postgres -d ledger <<SQL
+      CREATE ROLE $$PCK_ORACLE_USER LOGIN PASSWORD '$$PCK_ORACLE_PASSWORD';
+      ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT USAGE ON SCHEMAS TO $$PCK_ORACLE_USER;
+      ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT SELECT ON TABLES TO $$PCK_ORACLE_USER;
+      SQL

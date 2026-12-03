@@ -60,7 +60,7 @@ class PckCommandTest {
     void anUnknownTargetIsAUsageErrorNamingTheKnownOnes() {
         Result r = run("controls", "--target", "bogus");
         assertThat(r.exit()).isEqualTo(1);
-        assertThat(r.err()).contains("Unknown target: bogus (available: fineract, reference)");
+        assertThat(r.err()).contains("Unknown target: bogus (available: fineract, generic-rest, reference)");
     }
 
     @Test
@@ -102,6 +102,30 @@ class PckCommandTest {
         assertThat(cell.properties(10, false)).containsEntry("trials", "20");
         cell.seededDefect = true;
         assertThat(cell.id("fineract").value()).isEqualTo("fineract-mariadb-r3-repayment-seeded-defect");
+    }
+
+    @Test
+    void aYamlTargetsCellIsNamedAfterItsFile() {
+        PckCommand.CellOptions cell = new PckCommand.CellOptions();
+        cell.db = PckCommand.Db.POSTGRES;
+        cell.replicas = 1;
+        cell.config = java.nio.file.Path.of("targets", "formance-ledger.yaml");
+        assertThat(cell.id("generic-rest").value()).isEqualTo("formance-ledger-postgres-r1");
+        assertThat(cell.properties(1, false).get("config")).endsWith("formance-ledger.yaml");
+    }
+
+    @Test
+    void aConfigFileNotNamedLikeACellIsAUsageError() {
+        Result r = run("controls", "--target", "generic-rest", "--config", "My PSP.yaml");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("--config must name a <lower-case-name>.yaml file");
+    }
+
+    @Test
+    void theReferenceTargetRefusesAConfigFile() {
+        Result r = run("controls", "--target", "reference", "--config", "x.yaml");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("drop --config");
     }
 
     @Test

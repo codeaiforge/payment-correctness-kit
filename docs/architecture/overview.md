@@ -40,6 +40,7 @@ flowchart TB
     core["pck-core<br/>model, TargetAdapter contract,<br/>IntentLog, AttemptGate, Seeds, stats"]
     ref["pck-adapter-reference"]
     fin["pck-adapter-fineract"]
+    gen["pck-adapter-generic-rest<br/>GenericRestAdapter, ComposeTarget"]
 
     runner --> scenarios
     runner --> report
@@ -54,8 +55,11 @@ flowchart TB
     ref --> oracle
     fin --> core
     fin --> oracle
+    gen --> core
+    gen --> oracle
     runner -.->|"runtime only, ServiceLoader"| ref
     runner -.->|"runtime only, ServiceLoader"| fin
+    runner -.->|"runtime only, ServiceLoader"| gen
 
     classDef kit fill:#1f4e79,color:#fff,stroke:#1f4e79
     classDef ledger fill:#2e7d32,color:#fff,stroke:#2e7d32
@@ -64,7 +68,7 @@ flowchart TB
     class runner,scenarios,report,core kit
     class oracle ledger
     class faults fault
-    class ref,fin target
+    class ref,fin,gen target
 ```
 
 ## 2. A run, end to end
@@ -275,6 +279,31 @@ flowchart LR
 ```
 
 Decisions: [ADR-0011](../adr/0011-fineract-images-are-built-in-the-study-repository.md) to [ADR-0018](../adr/0018-a-crash-point-kills-the-claimant-inside-a-held-window.md), and [ADR-0022](../adr/0022-fineract-runs-on-mariadb-as-its-own-setup-configures-it.md) for MariaDB. The Fineract images in `versions.lock` are the study's own builds of its pinned commit: `fineract`, and `fineract-seeded-defect` with the idempotency check removed (#14).
+
+### Any REST system, from YAML: Formance Ledger v2
+
+`generic-rest` starts the target's own Compose file with `docker compose`, sends the request its YAML describes, and reads the ledger with the YAML's queries as the read-only user the Compose file creates from `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD`. The commit signal is the executions query narrowed to one intent. `targets/formance-ledger.yaml` describes Formance Ledger v2 this way: every operation moves 1.00 EUR from `world` to `pck:dest`, with the intent id in the transaction's metadata.
+
+```mermaid
+flowchart LR
+    pck["pck"] --> proxy["Toxiproxy"]
+    proxy --> ledger["Formance Ledger v2<br/>POST /v2/pck/transactions"]
+    ledger --> pg[("PostgreSQL 16<br/>_default.transactions,<br/>accounts_volumes")]
+    compose["docker compose<br/>formance-ledger.compose.yml"] -.->|"starts, removes"| ledger
+    compose -.-> pg
+    oracle["oracle and commit signal<br/>user pck_oracle, SELECT only"] --> pg
+
+    classDef ledger fill:#2e7d32,color:#fff,stroke:#2e7d32
+    classDef fault fill:#ef6c00,color:#fff,stroke:#ef6c00
+    classDef target fill:#757575,color:#fff,stroke:#757575
+    classDef kit fill:#1f4e79,color:#fff,stroke:#1f4e79
+    class pck,compose kit
+    class proxy fault
+    class ledger,pg target
+    class oracle ledger
+```
+
+Decisions: [ADR-0026](../adr/0026-generic-rest-targets-start-with-the-docker-compose-command.md) to [ADR-0029](../adr/0029-a-yaml-target-names-one-currency-and-its-balances-query-returns-it.md).
 
 ## 7. What the verdict trusts
 

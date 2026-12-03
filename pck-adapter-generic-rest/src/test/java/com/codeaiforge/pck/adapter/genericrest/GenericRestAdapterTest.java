@@ -5,29 +5,81 @@
 package com.codeaiforge.pck.adapter.genericrest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.codeaiforge.pck.core.model.AccountRef;
+import com.codeaiforge.pck.core.model.IntentId;
+import com.codeaiforge.pck.core.model.KeyPolicy;
+import com.codeaiforge.pck.core.model.Money;
+import com.codeaiforge.pck.core.model.Operation;
+import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.Environment;
 import com.codeaiforge.pck.core.target.TargetConfig;
+import java.math.BigDecimal;
+import java.util.Currency;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class GenericRestAdapterTest {
 
-    final GenericRestAdapter adapter = new GenericRestAdapter(GenericRestConfigTest.readmeExample());
+    static final String FORMANCE = "../targets/formance-ledger.yaml";
+
+    final GenericRestAdapter adapter = new GenericRestAdapter();
+    final IntentId intent = new IntentId(UUID.fromString("0b9f6c1e-2d3a-4b5c-8d7e-6f5a4b3c2d1e"));
 
     @Test
     void refusesProductionBeforeAnythingElse() {
         assertThatIllegalStateException()
-                .isThrownBy(() -> adapter.start(new TargetConfig("generic-rest", Environment.PRODUCTION, Map.of())));
+                .isThrownBy(() -> adapter.start(
+                        new TargetConfig("generic-rest", Environment.PRODUCTION, Map.of("config", FORMANCE))));
     }
 
     @Test
-    void isAStubUntilM3() {
-        assertThat(adapter.name()).isEqualTo("generic-rest");
-        assertThatThrownBy(() -> adapter.start(new TargetConfig("generic-rest", Environment.TEST, Map.of())))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("M3");
+    void refusesWhatItCannotHonourBeforeStartingAnything() {
+        assertThatIllegalArgumentException().isThrownBy(() -> start(Map.of())).withMessageContaining("--config");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> start(Map.of("config", FORMANCE, "replicas", "3")))
+                .withMessageContaining("--replicas");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> start(Map.of("config", FORMANCE, "endpoint", "deposit")))
+                .withMessageContaining("--endpoint");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> start(Map.of("config", FORMANCE, "db", "mariadb")))
+                .withMessageContaining("--db mariadb");
+    }
+
+    @Test
+    void fillsEveryPlaceholderOfTheBody() {
+        Operation op = new Operation(
+                intent,
+                OperationKind.TRANSFER,
+                new AccountRef("world"),
+                Optional.of(new AccountRef("pck:dest")),
+                new Money(new BigDecimal("12.34"), Currency.getInstance("EUR")));
+        assertThat(GenericRestAdapter.body(
+                        "{{intent_id}} {{amount}} {{amount_minor}} {{currency}} {{account}} {{counterparty}}", op))
+                .isEqualTo("0b9f6c1e-2d3a-4b5c-8d7e-6f5a4b3c2d1e 12.34 1234 EUR world pck:dest");
+    }
+
+    @Test
+    void aKeyedAttemptKeepsItsKeyAndAnUnkeyedOneGetsAFreshKeyEachTime() {
+        assertThat(adapter.key(intent, new KeyPolicy.SameKey("k1"))).isEqualTo("k1");
+        String first = adapter.key(intent, new KeyPolicy.NoKey());
+        String second = adapter.key(intent, new KeyPolicy.NoKey());
+        assertThat(first).isNotEqualTo(second);
+    }
+
+    @Test
+    void theCommitSignalNarrowsTheExecutionsQueryToOneExecutedIntent() {
+        assertThat(GenericRestAdapter.committedSql("SELECT r AS intent_id, 1 AS executions FROM t\n"))
+                .isEqualTo("SELECT 1 FROM (SELECT r AS intent_id, 1 AS executions FROM t) pck_e"
+                        + " WHERE CAST(pck_e.intent_id AS CHAR(36)) = ? AND pck_e.executions > 0");
+    }
+
+    private void start(Map<String, String> properties) {
+        adapter.start(new TargetConfig("generic-rest", Environment.TEST, properties));
     }
 }

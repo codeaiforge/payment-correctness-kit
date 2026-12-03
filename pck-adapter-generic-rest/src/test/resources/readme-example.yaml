@@ -1,15 +1,23 @@
-# targets/my-psp.yaml (illustrative)
-target: my-psp
+# targets/my-psp.yaml (illustrative): the cell is my-psp-postgres-r1
 start:
-  compose: ./docker-compose.yml
+  compose: my-psp.compose.yml        # relative to this file; must create the read-only user pck passes it
+  service: api                       # the service attempts go to, and its port
+  port: 8080
 operation:
   method: POST
   path: /v1/payments
   idempotencyHeader: Idempotency-Key
-  body: '{"amount": {{amount}}, "currency": "EUR", "reference": "{{intent_id}}"}'
+  replayedHeader: Idempotent-Replayed  # optional: set to true on an answer served from the key store
+  account: ACC-1
+  counterparty: ACC-2                  # optional: without one, the operation is a deposit to account
+  amount: "1.00"
+  currency: EUR
+  body: '{"from": "{{account}}", "to": "{{counterparty}}", "amount": {{amount}}, "currency": "{{currency}}", "reference": "{{intent_id}}"}'
 oracle:
-  datasource: jdbc:postgresql://localhost:5432/psp
+  service: db
+  port: 5432
+  datasource: jdbc:postgresql://{{host}}:{{port}}/psp
   executions: >
     SELECT reference AS intent_id, count(*) AS executions
     FROM payments WHERE status <> 'REVERSED' GROUP BY reference
-  balances: SELECT account_id, balance FROM accounts
+  balances: SELECT account_id, balance, currency FROM accounts

@@ -71,7 +71,7 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Implemented: the `reference` target, and the `fineract` target on PostgreSQL or MariaDB with one or three replicas; the controls and F1-S1 to F1-S8 (F1-S5, F1-S7 and F1-S8 on Fineract only); the seeded defect on both targets (on Fineract, the study's build with the idempotency check removed). Every Fineract cell runs them all in the `Fineract end to end` workflow.
+> Implemented: the `reference` target, and the `fineract` target on PostgreSQL or MariaDB with one or three replicas; the controls and F1-S1 to F1-S8 (F1-S5, F1-S7 and F1-S8 on Fineract only); the seeded defect on both targets (on Fineract, the study's build with the idempotency check removed); and `generic-rest`, any REST system from a YAML file and its Compose file, started from Compose only (attaching to a running environment by URL comes with #27). Every Fineract cell runs them all in the `Fineract end to end` workflow.
 
 Requirements: Java 21, Docker (for Testcontainers).
 
@@ -115,25 +115,39 @@ The kit talks to a system only through a **target adapter**. An adapter provides
 3. **Send:** how to submit one business operation, with or without an idempotency key.
 4. **Oracle query:** read-only SQL that returns executions per `intent_id` and account balances.
 
-Simple REST systems need no code, only a YAML file:
+Simple REST systems need no code, only a YAML file and a Compose file that starts the system:
 
 ```yaml
-# targets/my-psp.yaml (illustrative)
-target: my-psp
+# targets/my-psp.yaml (illustrative): the cell is my-psp-postgres-r1
 start:
-  compose: ./docker-compose.yml
+  compose: my-psp.compose.yml        # relative to this file; must create the read-only user pck passes it
+  service: api                       # the service attempts go to, and its port
+  port: 8080
 operation:
   method: POST
   path: /v1/payments
   idempotencyHeader: Idempotency-Key
-  body: '{"amount": {{amount}}, "currency": "EUR", "reference": "{{intent_id}}"}'
+  replayedHeader: Idempotent-Replayed  # optional: set to true on an answer served from the key store
+  account: ACC-1
+  counterparty: ACC-2                  # optional: without one, the operation is a deposit to account
+  amount: "1.00"
+  currency: EUR
+  body: '{"from": "{{account}}", "to": "{{counterparty}}", "amount": {{amount}}, "currency": "{{currency}}", "reference": "{{intent_id}}"}'
 oracle:
-  datasource: jdbc:postgresql://localhost:5432/psp
+  service: db
+  port: 5432
+  datasource: jdbc:postgresql://{{host}}:{{port}}/psp
   executions: >
     SELECT reference AS intent_id, count(*) AS executions
     FROM payments WHERE status <> 'REVERSED' GROUP BY reference
-  balances: SELECT account_id, balance FROM accounts
+  balances: SELECT account_id, balance, currency FROM accounts
 ```
+
+```bash
+pck run F1-S2 --target generic-rest --config targets/my-psp.yaml --n 100
+```
+
+The cell is named after the file: `my-psp-postgres-r1`. `pck` starts the Compose file with `docker compose`, which must be installed. It passes the file `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD`, a database user the file must create with read access only and a password made for the run, and `PCK_IMAGE_<NAME>` for every image in `versions.lock`. Each published port is read from Compose. An attempt without a key gets a fresh key, so a system that requires one still sees every retry as new. [`targets/formance-ledger.yaml`](targets/formance-ledger.yaml) describes Formance Ledger v2 this way.
 
 Adapters shipped with v1.0: `reference`, `fineract`, `generic-rest`.
 

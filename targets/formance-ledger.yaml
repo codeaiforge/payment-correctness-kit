@@ -1,0 +1,30 @@
+# Formance Ledger v2 (#30), described in YAML only: pck run F1-S2 --target generic-rest --config targets/formance-ledger.yaml
+# Every operation moves 1.00 EUR from the world account to pck:dest, carrying the intent id in its metadata, never in
+# its reference, which Formance keeps unique and so would deduplicate on its own.
+start:
+  compose: formance-ledger.compose.yml
+  service: ledger
+  port: 3068
+operation:
+  method: POST
+  path: /v2/pck/transactions
+  idempotencyHeader: Idempotency-Key
+  replayedHeader: Idempotency-Hit
+  account: world
+  counterparty: "pck:dest"
+  amount: "1.00"
+  currency: EUR
+  body: >-
+    {"postings": [{"source": "{{account}}", "destination": "{{counterparty}}", "amount": {{amount_minor}},
+    "asset": "{{currency}}/2"}], "metadata": {"intent_id": "{{intent_id}}"}}
+oracle:
+  service: postgres
+  port: 5432
+  datasource: jdbc:postgresql://{{host}}:{{port}}/ledger
+  # A reverted transaction stays in the table, marked; it no longer counts as executed.
+  executions: >-
+    SELECT metadata->>'intent_id' AS intent_id, count(*) AS executions
+    FROM _default.transactions WHERE ledger = 'pck' AND reverted_at IS NULL GROUP BY 1
+  balances: >-
+    SELECT accounts_address AS account_id, (input - output) / 100.0 AS balance, 'EUR' AS currency
+    FROM _default.accounts_volumes WHERE ledger = 'pck' AND asset = 'EUR/2'

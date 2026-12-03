@@ -4,74 +4,237 @@
  */
 package com.codeaiforge.pck.adapter.genericrest;
 
+import com.codeaiforge.pck.core.model.AccountRef;
 import com.codeaiforge.pck.core.model.AttemptOutcome;
+import com.codeaiforge.pck.core.model.AttemptOutcome.ConnectionFailed;
+import com.codeaiforge.pck.core.model.AttemptOutcome.HttpOutcome;
+import com.codeaiforge.pck.core.model.AttemptOutcome.TimedOut;
 import com.codeaiforge.pck.core.model.IntentId;
 import com.codeaiforge.pck.core.model.KeyPolicy;
+import com.codeaiforge.pck.core.model.Money;
 import com.codeaiforge.pck.core.model.Operation;
+import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.CommitSignal;
 import com.codeaiforge.pck.core.target.EnvironmentGuard;
 import com.codeaiforge.pck.core.target.LedgerOracle;
 import com.codeaiforge.pck.core.target.TargetAdapter;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import com.codeaiforge.pck.core.target.TargetHandle;
+import com.codeaiforge.pck.oracle.JdbcCommitSignal;
+import com.codeaiforge.pck.oracle.JdbcLedgerOracle;
+import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Duration;
-import java.util.Objects;
+import java.util.Currency;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
+import org.mariadb.jdbc.MariaDbDataSource;
+import org.postgresql.ds.PGSimpleDataSource;
 
 /**
- * A target adapter configured by YAML ({@link GenericRestConfig}) instead of code, for simple REST systems.
+ * A target adapter configured by YAML ({@link GenericRestConfig}) instead of code, for simple REST systems. The runner
+ * passes the file as the {@code config} property ({@code --config}), and the cell is named after it (ADR-0028).
  *
- * <p>Scaffold only: {@link #start} refuses production, then every operation throws until milestone M3.
+ * <ul>
+ *   <li>One operation is one request built from the YAML template. With a counterparty it is a {@link
+ *       OperationKind#TRANSFER}, without one a {@link OperationKind#DEPOSIT} to the account.
+ *   <li>{@link KeyPolicy.NoKey} sends a fresh key per attempt, as the reference adapter does (ADR-0003): a target
+ *       that requires a key still sees every retry as new.
+ *   <li>The commit signal is the executions query itself (ADR-0027): an intent has committed once it counts at least
+ *       one execution.
+ *   <li>Response bodies are discarded unread; they are never stored or logged.
+ * </ul>
  */
 public final class GenericRestAdapter implements TargetAdapter {
 
-    private static final String NOT_YET = "Implemented in M3: generic-rest adapter";
+    private static final Duration COMMIT_READ_INTERVAL = Duration.ofMillis(10);
 
-    private final GenericRestConfig config;
-
-    /** @param config the loaded and validated target description */
-    public GenericRestAdapter(GenericRestConfig config) {
-        this.config = Objects.requireNonNull(config, "config must not be null");
-    }
-
-    /** @return the target description this adapter was built from */
-    public GenericRestConfig config() {
-        return config;
-    }
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final Map<IntentId, AtomicInteger> freshKeys = new ConcurrentHashMap<>();
+    private GenericRestConfig config;
 
     @Override
     public String name() {
         return "generic-rest";
     }
 
+    /**
+     * Loads the YAML named by the {@code config} property and starts its Compose file.
+     *
+     * @throws IllegalArgumentException if the configuration is missing or invalid, or a cell flag cannot be honoured
+     */
     @Override
-    public TargetHandle start(TargetConfig config) {
-        EnvironmentGuard.requireNonProduction(config);
-        throw new UnsupportedOperationException(NOT_YET);
+    public TargetHandle start(TargetConfig target) {
+        EnvironmentGuard.requireNonProduction(target);
+        Map<String, String> p = target.properties();
+        String file = p.get("config");
+        if (file == null) {
+            throw new IllegalArgumentException("generic-rest needs --config <file.yaml>");
+        }
+        if (p.containsKey("endpoint")) {
+            throw new IllegalArgumentException(
+                    "a generic-rest target has the one operation its YAML describes; drop" + " --endpoint");
+        }
+        if (!p.getOrDefault("replicas", "1").equals("1")) {
+            throw new IllegalArgumentException("a generic-rest target runs as its Compose file says; drop --replicas");
+        }
+        Path yaml = Path.of(file).toAbsolutePath();
+        try {
+            config = GenericRestConfig.load(yaml);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("cannot read " + yaml + ": " + e.getMessage(), e);
+        }
+        String db = p.getOrDefault("db", "postgres");
+        if (!config.oracle().datasource().startsWith("jdbc:" + (db.equals("postgres") ? "postgresql" : db) + ":")) {
+            throw new IllegalArgumentException("--db " + db + " does not match oracle.datasource "
+                    + config.oracle().datasource());
+        }
+        if (config.start().compose() == null) {
+            throw new IllegalArgumentException("start.url is not supported yet (#27); use start.compose");
+        }
+        return ComposeTarget.start(yaml.resolveSibling(config.start().compose()), config);
     }
 
     @Override
     public Operation operation(TargetHandle target, IntentId intentId) {
-        throw new UnsupportedOperationException(NOT_YET);
+        own(target);
+        GenericRestConfig.OperationTemplate op = config.operation();
+        Optional<AccountRef> counterparty =
+                Optional.ofNullable(op.counterparty()).map(AccountRef::new);
+        return new Operation(
+                intentId,
+                counterparty.isPresent() ? OperationKind.TRANSFER : OperationKind.DEPOSIT,
+                new AccountRef(op.account()),
+                counterparty,
+                new Money(op.amount(), Currency.getInstance(op.currency())));
     }
 
     @Override
     public AttemptOutcome send(
             TargetHandle target, URI endpoint, Operation operation, KeyPolicy keyPolicy, Duration timeout) {
-        throw new UnsupportedOperationException(NOT_YET);
+        own(target);
+        GenericRestConfig.OperationTemplate op = config.operation();
+        HttpRequest request = HttpRequest.newBuilder(endpoint.resolve(op.path()))
+                .timeout(timeout)
+                .header(op.idempotencyHeader(), key(operation.intentId(), keyPolicy))
+                .header("Content-Type", "application/json")
+                .method(
+                        op.method(),
+                        HttpRequest.BodyPublishers.ofString(body(op.body(), operation), StandardCharsets.UTF_8))
+                .build();
+        long sent = System.nanoTime();
+        try {
+            HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+            boolean replayed = op.replayedHeader() != null
+                    && response.headers()
+                            .firstValue(op.replayedHeader())
+                            .filter("true"::equalsIgnoreCase)
+                            .isPresent();
+            return new HttpOutcome(response.statusCode(), Duration.ofNanos(System.nanoTime() - sent), replayed);
+        } catch (HttpTimeoutException e) {
+            return new TimedOut(timeout);
+        } catch (IOException e) {
+            return new ConnectionFailed(e.getClass().getSimpleName());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ConnectionFailed("interrupted");
+        }
     }
 
     @Override
     public LedgerOracle oracle(TargetHandle target) {
-        throw new UnsupportedOperationException(NOT_YET);
+        return new JdbcLedgerOracle(
+                dataSource(own(target)),
+                config.oracle().executions(),
+                config.oracle().balances());
     }
 
     @Override
     public CommitSignal commitSignal(TargetHandle target) {
-        throw new UnsupportedOperationException(NOT_YET);
+        return new JdbcCommitSignal(
+                dataSource(own(target)), committedSql(config.oracle().executions()), COMMIT_READ_INTERVAL);
     }
 
-    /** Nothing is started yet, so there is nothing to close. */
     @Override
-    public void close() {}
+    public void close() {
+        http.close();
+    }
+
+    /**
+     * The executions query, narrowed to one intent that executed at least once (ADR-0027). The id is compared as text,
+     * so a UUID column and a text column both match.
+     */
+    static String committedSql(String executions) {
+        return "SELECT 1 FROM (" + executions.strip() + ") pck_e"
+                + " WHERE CAST(pck_e.intent_id AS CHAR(36)) = ? AND pck_e.executions > 0";
+    }
+
+    static String body(String template, Operation operation) {
+        Money amount = operation.amount();
+        return template.replace("{{intent_id}}", operation.intentId().value().toString())
+                .replace(
+                        "{{amount_minor}}",
+                        amount.amount()
+                                .movePointRight(amount.currency().getDefaultFractionDigits())
+                                .toBigIntegerExact()
+                                .toString())
+                .replace("{{amount}}", amount.amount().toPlainString())
+                .replace("{{currency}}", amount.currency().getCurrencyCode())
+                .replace("{{account}}", operation.account().value())
+                .replace(
+                        "{{counterparty}}",
+                        operation.counterparty().map(AccountRef::value).orElse(""));
+    }
+
+    String key(IntentId intent, KeyPolicy policy) {
+        return switch (policy) {
+            case KeyPolicy.SameKey k -> k.key();
+            case KeyPolicy.ReusedKeyDifferentPayload k -> k.key();
+            case KeyPolicy.NoKey k -> {
+                int attempt = freshKeys
+                        .computeIfAbsent(intent, i -> new AtomicInteger())
+                        .incrementAndGet();
+                yield UUID.nameUUIDFromBytes((intent.value() + "/" + attempt).getBytes(StandardCharsets.UTF_8))
+                        .toString();
+            }
+        };
+    }
+
+    private ComposeTarget own(TargetHandle target) {
+        if (target instanceof ComposeTarget t) {
+            return t;
+        }
+        throw new IllegalArgumentException("not a generic-rest target: " + target);
+    }
+
+    /** Connects as the read-only user the Compose file created; the oracle opens every connection read-only too. */
+    private static DataSource dataSource(ComposeTarget target) {
+        String url = target.oracleUrl();
+        try {
+            if (url.startsWith("jdbc:mariadb:")) {
+                MariaDbDataSource ds = new MariaDbDataSource(url);
+                ds.setUser(ComposeTarget.ORACLE_USER);
+                ds.setPassword(target.oraclePassword());
+                return ds;
+            }
+            PGSimpleDataSource ds = new PGSimpleDataSource();
+            ds.setUrl(url);
+            ds.setUser(ComposeTarget.ORACLE_USER);
+            ds.setPassword(target.oraclePassword());
+            return ds;
+        } catch (SQLException e) {
+            throw new IllegalArgumentException("oracle.datasource is not a valid JDBC URL: " + url, e);
+        }
+    }
 }

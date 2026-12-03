@@ -7,6 +7,7 @@ package com.codeaiforge.pck.core.versions;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.Properties;
 
 /**
@@ -30,6 +31,11 @@ public final class VersionsLock {
             throw new IllegalStateException("versions.lock has no digest for " + name);
         }
         return ref;
+    }
+
+    /** @return the name of every image in {@code versions.lock}, sorted */
+    public static List<String> names() {
+        return IMAGES.stringPropertyNames().stream().sorted().toList();
     }
 
     private static Properties load() {
