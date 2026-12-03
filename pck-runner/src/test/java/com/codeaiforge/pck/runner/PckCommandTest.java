@@ -122,6 +122,20 @@ class PckCommandTest {
     }
 
     @Test
+    void productionIsRefusedBeforeAnythingStarts() {
+        Result r = run("controls", "--target", "reference", "--environment", "PRODUCTION");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("--environment PRODUCTION is refused");
+    }
+
+    @Test
+    void aTargetPckStartsItselfRefusesAnEnvironment() {
+        Result r = run("controls", "--target", "reference", "--environment", "STAGING");
+        assertThat(r.exit()).isEqualTo(1);
+        assertThat(r.err()).contains("drop --environment");
+    }
+
+    @Test
     void theReferenceTargetRefusesAConfigFile() {
         Result r = run("controls", "--target", "reference", "--config", "x.yaml");
         assertThat(r.exit()).isEqualTo(1);

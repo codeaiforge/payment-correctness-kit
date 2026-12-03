@@ -1,0 +1,15 @@
+start:
+  url: http://localhost:3068
+operation:
+  method: POST
+  path: /v2/pck/transactions
+  idempotencyHeader: Idempotency-Key
+  account: world
+  counterparty: "pck:dest"
+  amount: "1.00"
+  currency: EUR
+  body: '{"intent_id": "{{intent_id}}"}'
+oracle:
+  datasource: jdbc:postgresql://localhost:5432/ledger
+  executions: SELECT metadata->>'intent_id' AS intent_id, count(*) AS executions FROM _default.transactions GROUP BY 1
+  balances: SELECT accounts_address AS account_id, 0 AS balance, 'EUR' AS currency FROM _default.accounts_volumes

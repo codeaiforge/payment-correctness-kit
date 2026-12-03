@@ -282,7 +282,7 @@ Decisions: [ADR-0011](../adr/0011-fineract-images-are-built-in-the-study-reposit
 
 ### Any REST system, from YAML: Formance Ledger v2
 
-`generic-rest` starts the target's own Compose file with `docker compose`, sends the request its YAML describes, and reads the ledger with the YAML's queries as the read-only user the Compose file creates from `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD`. The commit signal is the executions query narrowed to one intent. `targets/formance-ledger.yaml` describes Formance Ledger v2 this way: every operation moves 1.00 EUR from `world` to `pck:dest`, with the intent id in the transaction's metadata.
+`generic-rest` starts the target's own Compose file with `docker compose`, sends the request its YAML describes, and reads the ledger with the YAML's queries as the read-only user the Compose file creates from `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD`. The commit signal is the executions query narrowed to one intent. With `start.url` instead, it attaches to a running environment it never stops, which `--environment TEST` or `STAGING` must name ([ADR-0030](../adr/0030-an-attached-target-takes-its-environment-from-a-required-flag.md)), and the oracle connects with `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD` from pck's environment. `targets/formance-ledger.yaml` describes Formance Ledger v2 this way: every operation moves 1.00 EUR from `world` to `pck:dest`, with the intent id in the transaction's metadata.
 
 ```mermaid
 flowchart LR
@@ -303,7 +303,7 @@ flowchart LR
     class oracle ledger
 ```
 
-Decisions: [ADR-0026](../adr/0026-generic-rest-targets-start-with-the-docker-compose-command.md) to [ADR-0029](../adr/0029-a-yaml-target-names-one-currency-and-its-balances-query-returns-it.md).
+Decisions: [ADR-0026](../adr/0026-generic-rest-targets-start-with-the-docker-compose-command.md) to [ADR-0030](../adr/0030-an-attached-target-takes-its-environment-from-a-required-flag.md).
 
 ## 7. What the verdict trusts
 

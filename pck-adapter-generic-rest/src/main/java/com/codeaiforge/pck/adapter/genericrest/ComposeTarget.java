@@ -4,7 +4,6 @@
  */
 package com.codeaiforge.pck.adapter.genericrest;
 
-import com.codeaiforge.pck.core.target.TargetHandle;
 import com.codeaiforge.pck.core.versions.VersionsLock;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -35,7 +34,7 @@ import org.slf4j.LoggerFactory;
  *       _}, for example {@code PCK_IMAGE_FORMANCE_LEDGER}.
  * </ul>
  */
-final class ComposeTarget implements TargetHandle {
+final class ComposeTarget implements GenericTarget {
 
     static final String ORACLE_USER = "pck_oracle";
 
@@ -91,12 +90,19 @@ final class ComposeTarget implements TargetHandle {
     }
 
     /** @return the oracle's JDBC URL, at the address Compose published */
-    String oracleUrl() {
+    @Override
+    public String oracleUrl() {
         return oracleUrl;
     }
 
+    @Override
+    public String oracleUser() {
+        return ORACLE_USER;
+    }
+
     /** @return the read-only user's password, made for this run */
-    String oraclePassword() {
+    @Override
+    public String oraclePassword() {
         return env.get("PCK_ORACLE_PASSWORD");
     }
 

@@ -65,7 +65,18 @@ public final class GenericRestAdapter implements TargetAdapter {
     private final HttpClient http = HttpClient.newHttpClient();
     private final Map<IntentId, AtomicInteger> freshKeys = new ConcurrentHashMap<>();
     private final AtomicBoolean bypassed = new AtomicBoolean();
+    private final Map<String, String> environment;
     private GenericRestConfig config;
+
+    /** Reads the oracle's credentials for a target given by URL from the process's environment. */
+    public GenericRestAdapter() {
+        this(System.getenv());
+    }
+
+    /** @param environment where {@code PCK_ORACLE_USER} and {@code PCK_ORACLE_PASSWORD} are read from */
+    GenericRestAdapter(Map<String, String> environment) {
+        this.environment = Map.copyOf(environment);
+    }
 
     @Override
     public String name() {
@@ -73,7 +84,8 @@ public final class GenericRestAdapter implements TargetAdapter {
     }
 
     /**
-     * Loads the YAML named by the {@code config} property and starts its Compose file.
+     * Loads the YAML named by the {@code config} property, then starts its Compose file, or attaches to its URL. A
+     * target pck starts is TEST and refuses an {@code environment} property; one it attaches to requires it (ADR-0030).
      *
      * @throws IllegalArgumentException if the configuration is missing or invalid, or a cell flag cannot be honoured
      */
@@ -103,10 +115,39 @@ public final class GenericRestAdapter implements TargetAdapter {
             throw new IllegalArgumentException("--db " + db + " does not match oracle.datasource "
                     + config.oracle().datasource());
         }
-        if (config.start().compose() == null) {
-            throw new IllegalArgumentException("start.url is not supported yet (#27); use start.compose");
+        if (config.start().compose() != null) {
+            if (p.containsKey("environment")) {
+                throw new IllegalArgumentException(
+                        "pck starts this target from its Compose file, so it is TEST; drop --environment");
+            }
+            return ComposeTarget.start(yaml.resolveSibling(config.start().compose()), config);
         }
-        return ComposeTarget.start(yaml.resolveSibling(config.start().compose()), config);
+        return attach(config, p.get("environment"));
+    }
+
+    /** Attaches to a running environment; checks everything before the first request, and sends none. */
+    private UrlTarget attach(GenericRestConfig config, String environment) {
+        if (environment == null) {
+            // The environment the guard checked is the runner's default for targets it starts; this one it did not.
+            throw new IllegalArgumentException(
+                    "start.url attaches to an environment pck did not start: say which with --environment TEST or"
+                            + " STAGING");
+        }
+        URI base = URI.create(config.start().url());
+        if (base.getPort() < 0 || !base.getScheme().startsWith("http")) {
+            throw new IllegalArgumentException("start.url needs http or https and an explicit port: " + base);
+        }
+        if (config.oracle().datasource().contains("{{")) {
+            throw new IllegalArgumentException("with start.url, oracle.datasource is the database's own JDBC URL");
+        }
+        String user = this.environment.get("PCK_ORACLE_USER");
+        String password = this.environment.get("PCK_ORACLE_PASSWORD");
+        if (user == null || user.isBlank() || password == null) {
+            throw new IllegalArgumentException(
+                    "start.url needs PCK_ORACLE_USER and PCK_ORACLE_PASSWORD in the environment: a database user that"
+                            + " may only read");
+        }
+        return new UrlTarget(base, config.oracle().datasource(), user, password);
     }
 
     @Override
@@ -237,26 +278,26 @@ public final class GenericRestAdapter implements TargetAdapter {
                 .toString();
     }
 
-    private ComposeTarget own(TargetHandle target) {
-        if (target instanceof ComposeTarget t) {
+    private GenericTarget own(TargetHandle target) {
+        if (target instanceof GenericTarget t) {
             return t;
         }
         throw new IllegalArgumentException("not a generic-rest target: " + target);
     }
 
-    /** Connects as the read-only user the Compose file created; the oracle opens every connection read-only too. */
-    private static DataSource dataSource(ComposeTarget target) {
+    /** Connects as the target's read-only user; the oracle opens every connection read-only too. */
+    private static DataSource dataSource(GenericTarget target) {
         String url = target.oracleUrl();
         try {
             if (url.startsWith("jdbc:mariadb:")) {
                 MariaDbDataSource ds = new MariaDbDataSource(url);
-                ds.setUser(ComposeTarget.ORACLE_USER);
+                ds.setUser(target.oracleUser());
                 ds.setPassword(target.oraclePassword());
                 return ds;
             }
             PGSimpleDataSource ds = new PGSimpleDataSource();
             ds.setUrl(url);
-            ds.setUser(ComposeTarget.ORACLE_USER);
+            ds.setUser(target.oracleUser());
             ds.setPassword(target.oraclePassword());
             return ds;
         } catch (SQLException e) {

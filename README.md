@@ -71,7 +71,7 @@ Further families are on the [Roadmap](#roadmap).
 
 ## Quick start
 
-> Implemented: the `reference` target, and the `fineract` target on PostgreSQL or MariaDB with one or three replicas; the controls and F1-S1 to F1-S8 (F1-S5, F1-S7 and F1-S8 on Fineract only); `generic-rest`, any REST system from a YAML file and its Compose file, started from Compose only (attaching to a running environment by URL comes with #27); and the seeded defect on every target (on Fineract, the study's build with the idempotency check removed; elsewhere, a fresh key on every attempt). Every Fineract cell runs them all in the `Fineract end to end` workflow.
+> Implemented: the `reference` target, and the `fineract` target on PostgreSQL or MariaDB with one or three replicas; the controls and F1-S1 to F1-S8 (F1-S5, F1-S7 and F1-S8 on Fineract only); `generic-rest`, any REST system from a YAML file and its Compose file, started from its Compose file or attached to by URL; and the seeded defect on every target (on Fineract, the study's build with the idempotency check removed; elsewhere, a fresh key on every attempt). Every Fineract cell runs them all in the `Fineract end to end` workflow.
 
 Requirements: Java 21, Docker (for Testcontainers).
 
@@ -148,6 +148,8 @@ pck run F1-S2 --target generic-rest --config targets/my-psp.yaml --n 100
 ```
 
 The cell is named after the file: `my-psp-postgres-r1`. `pck` starts the Compose file with `docker compose`, which must be installed. It passes the file `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD`, a database user the file must create with read access only and a password made for the run, and `PCK_IMAGE_<NAME>` for every image in `versions.lock`. Each published port is read from Compose. An attempt without a key gets a fresh key, so a system that requires one still sees every retry as new. [`targets/formance-ledger.yaml`](targets/formance-ledger.yaml) describes Formance Ledger v2 this way.
+
+To test an environment that is already running, such as staging, give `start: {url: https://staging.example:443}` instead of a Compose file, and the database's own JDBC URL as `oracle.datasource`. pck then needs `--environment TEST` or `--environment STAGING`, with no default, and refuses `PRODUCTION`. It reads the oracle's credentials from `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD` in its environment, which must be a database user that may only read; it never stops an environment it did not start.
 
 Adapters shipped with v1.0: `reference`, `fineract`, `generic-rest`.
 

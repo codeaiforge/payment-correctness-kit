@@ -17,6 +17,7 @@ import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.Environment;
 import com.codeaiforge.pck.core.target.TargetConfig;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.util.Currency;
 import java.util.Map;
 import java.util.Optional;
@@ -88,6 +89,38 @@ class GenericRestAdapterTest {
         assertThat(GenericRestAdapter.committedSql("SELECT r AS intent_id, 1 AS executions FROM t\n"))
                 .isEqualTo("SELECT 1 FROM (SELECT r AS intent_id, 1 AS executions FROM t) pck_e"
                         + " WHERE CAST(pck_e.intent_id AS CHAR(36)) = ? AND pck_e.executions > 0");
+    }
+
+    @Test
+    void aUrlTargetNeedsAnExplicitEnvironmentAndTheOraclesCredentialsFromTheEnvironment() throws Exception {
+        String url =
+                Path.of(getClass().getResource("/url-example.yaml").toURI()).toString();
+        Map<String, String> credentials = Map.of("PCK_ORACLE_USER", "reader", "PCK_ORACLE_PASSWORD", "s3cret");
+        GenericRestAdapter attached = new GenericRestAdapter(credentials);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(
+                        () -> attached.start(new TargetConfig("generic-rest", Environment.TEST, Map.of("config", url))))
+                .withMessageContaining("--environment TEST or STAGING");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new GenericRestAdapter(Map.of())
+                        .start(new TargetConfig(
+                                "generic-rest", Environment.STAGING, Map.of("config", url, "environment", "STAGING"))))
+                .withMessageContaining("PCK_ORACLE_USER and PCK_ORACLE_PASSWORD");
+
+        // Nothing is sent and nothing is started: attaching only checks the configuration.
+        var target = attached.start(
+                new TargetConfig("generic-rest", Environment.STAGING, Map.of("config", url, "environment", "STAGING")));
+        assertThat(target.baseUri()).hasToString("http://localhost:3068");
+        assertThat(target.toString()).doesNotContain("s3cret");
+        target.close();
+    }
+
+    @Test
+    void aComposeTargetRefusesAnEnvironmentItDoesNotNeed() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> start(Map.of("config", FORMANCE, "environment", "STAGING")))
+                .withMessageContaining("drop --environment");
     }
 
     private void start(Map<String, String> properties) {

@@ -108,6 +108,10 @@ public final class ReferenceAdapter implements TargetAdapter {
         if (config.properties().containsKey("config")) {
             throw new IllegalArgumentException("the reference target takes no YAML; drop --config");
         }
+        if (config.properties().containsKey("environment")) {
+            throw new IllegalArgumentException(
+                    "the reference target is containers pck starts itself, so TEST; drop --environment");
+        }
         return ReferenceTarget.start();
     }
 

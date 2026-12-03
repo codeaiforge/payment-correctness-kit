@@ -155,6 +155,10 @@ public final class FineractAdapter implements TargetAdapter {
         if (config.properties().containsKey("config")) {
             throw new IllegalArgumentException("the fineract target takes no YAML; drop --config");
         }
+        if (config.properties().containsKey("environment")) {
+            throw new IllegalArgumentException(
+                    "the fineract target is containers pck starts itself, so TEST; drop --environment");
+        }
         this.endpoint = chosen;
         started = true;
         return FineractTarget.start(

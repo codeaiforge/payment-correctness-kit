@@ -13,6 +13,8 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 - CI runs the controls, F1-S1, F1-S2, F1-S4 and the seeded defect on `targets/formance-ledger.yaml` through the installed `pck` on every push; the README lists it as an example target.
 - `targets/formance-ledger.yaml`: Formance Ledger v2 on PostgreSQL, described in YAML only; `versions.lock` pins `formance-ledger` (v2.4.18) and `formance-postgres`.
 - `pck report` also writes `summary.json`: the same runs and numbers as `summary.md`, for CI gates, with rates and bounds as proportions (`docs/PRODUCT.md` §7).
+- `pck-adapter-generic-rest`: `start.url` attaches to a running environment, such as staging, that pck never stops. It requires `--environment TEST` or `STAGING`, with no default; the oracle connects with `PCK_ORACLE_USER` and `PCK_ORACLE_PASSWORD` from pck's environment (ADR-0030).
+- `pck controls` and `pck run`: `--environment`; `PRODUCTION` is a usage error, and a target pck starts itself refuses the flag.
 
 ### Changed
 

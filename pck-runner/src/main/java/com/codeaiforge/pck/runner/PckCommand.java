@@ -141,10 +141,12 @@ public final class PckCommand implements Runnable {
             throws IOException {
         Clock clock = Clock.systemUTC();
         CellId cell = cellOptions.id(adapter.name());
-        // ponytail: every target so far is containers its adapter starts itself, so TEST. Attaching to a URL (M3) must
-        // take the environment from a required flag, never a default.
-        TargetConfig config =
-                new TargetConfig(adapter.name(), Environment.TEST, cellOptions.properties(n, question.isPresent()));
+        // A target the adapter starts itself is TEST. One it attaches to takes its environment from --environment,
+        // which has no default; the adapter refuses to attach without it (invariant 7, ADR-0030).
+        TargetConfig config = new TargetConfig(
+                adapter.name(),
+                cellOptions.environment == null ? Environment.TEST : cellOptions.environment,
+                cellOptions.properties(n, question.isPresent()));
         if (cellOptions.seededDefect) {
             Optional<IdempotencyBypass> bypass = adapter.idempotencyBypass();
             if (bypass.isEmpty()) {
@@ -308,6 +310,12 @@ public final class PckCommand implements Runnable {
         String endpoint;
 
         @Option(
+                names = "--environment",
+                description = "TEST or STAGING: where a target pck attaches to by URL runs. Required for such a target,"
+                        + " refused for one pck starts itself; PRODUCTION is always refused (ADR-0030).")
+        Environment environment;
+
+        @Option(
                 names = "--config",
                 description = "The target's YAML file, for generic-rest; the cell is named after the file, not the"
                         + " adapter (ADR-0028).")
@@ -319,6 +327,10 @@ public final class PckCommand implements Runnable {
             }
             if (endpoint != null && !ENDPOINT.matcher(endpoint).matches()) {
                 throw new ParameterException(spec.commandLine(), "--endpoint must be lower-case letters and digits");
+            }
+            if (environment == Environment.PRODUCTION) {
+                throw new ParameterException(
+                        spec.commandLine(), "--environment PRODUCTION is refused: pck never runs against production");
             }
             if (config != null
                     && !CONFIG.matcher(config.getFileName().toString()).matches()) {
@@ -352,6 +364,9 @@ public final class PckCommand implements Runnable {
             }
             if (config != null) {
                 p.put("config", config.toAbsolutePath().toString());
+            }
+            if (environment != null) {
+                p.put("environment", environment.name());
             }
             return p;
         }
