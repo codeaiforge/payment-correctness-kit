@@ -113,7 +113,7 @@ The kit talks to a system only through a **target adapter**. An adapter provides
 3. **Send:** how to submit one business operation, with or without an idempotency key.
 4. **Oracle query:** read-only SQL that returns executions per `intent_id` and account balances.
 
-Simple REST systems need no code, only a YAML file and a Compose file that starts the system:
+Simple REST systems need no code, only a YAML file and a Compose file that starts the system ([the YAML target reference](docs/guide/yaml-targets.md) documents every key):
 
 ```yaml
 # targets/my-psp.yaml (illustrative): the cell is my-psp-postgres-r1

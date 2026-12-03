@@ -1,6 +1,6 @@
 # Running pck and reading its results
 
-This guide is for anyone running the kit against a target for the first time. It covers every `pck` command and flag, what each exit code means, and how to read the result files and both summaries.
+This guide is for anyone running the kit against a target for the first time. It covers every `pck` command and flag, what each exit code means, and how to read the result files and both summaries. To describe your own system, see [the YAML target reference](yaml-targets.md).
 
 ## Install
 
