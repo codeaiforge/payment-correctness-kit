@@ -16,13 +16,17 @@ import com.codeaiforge.pck.core.model.Operation;
 import com.codeaiforge.pck.core.model.OperationKind;
 import com.codeaiforge.pck.core.target.Environment;
 import com.codeaiforge.pck.core.target.TargetConfig;
+import com.codeaiforge.pck.oracle.JdbcCommitSignal;
+import com.codeaiforge.pck.oracle.JdbcLedgerOracle;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Currency;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
 
 class GenericRestAdapterTest {
 
@@ -87,8 +91,17 @@ class GenericRestAdapterTest {
     @Test
     void theCommitSignalNarrowsTheExecutionsQueryToOneExecutedIntent() {
         assertThat(GenericRestAdapter.committedSql("SELECT r AS intent_id, 1 AS executions FROM t\n"))
-                .isEqualTo("SELECT 1 FROM (SELECT r AS intent_id, 1 AS executions FROM t) pck_e"
+                .isEqualTo("SELECT 1 FROM (SELECT r AS intent_id, 1 AS executions FROM t\n) pck_e"
                         + " WHERE CAST(pck_e.intent_id AS CHAR(36)) = ? AND pck_e.executions > 0");
+    }
+
+    @Test
+    void anExecutionsQueryTheOracleAcceptsAlsoMakesACommitSignal() {
+        // ReadOnlySql accepts one trailing semicolon; wrapped as it was, it sat inside the subquery.
+        String executions = "SELECT r AS intent_id, 1 AS executions FROM t;";
+        new JdbcLedgerOracle(new PGSimpleDataSource(), executions, "SELECT 1");
+        new JdbcCommitSignal(
+                new PGSimpleDataSource(), GenericRestAdapter.committedSql(executions), Duration.ofMillis(10));
     }
 
     @Test

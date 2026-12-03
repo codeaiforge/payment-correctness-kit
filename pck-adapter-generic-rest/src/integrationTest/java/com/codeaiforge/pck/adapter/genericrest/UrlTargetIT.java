@@ -47,7 +47,9 @@ class UrlTargetIT {
                             .replaceFirst(
                                     "(?s)start:.*?operation:", "start:\n  url: " + running.baseUri() + "\noperation:")
                             .replaceFirst("(?s)  service: postgres\n  port: 5432\n", "")
-                            .replace("jdbc:postgresql://{{host}}:{{port}}/ledger", running.oracleUrl()));
+                            .replace("jdbc:postgresql://{{host}}:{{port}}/ledger", running.oracleUrl())
+                            // A comment at the end of the query must not swallow what the commit signal adds.
+                            .replace("GROUP BY 1\n", "GROUP BY 1 -- reverted transactions do not count\n"));
             GenericRestAdapter adapter = new GenericRestAdapter(
                     Map.of("PCK_ORACLE_USER", running.oracleUser(), "PCK_ORACLE_PASSWORD", running.oraclePassword()));
             IntentId intent = new IntentId(UUID.randomUUID());

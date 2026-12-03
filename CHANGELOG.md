@@ -12,6 +12,7 @@ Each milestone of `docs/PRODUCT.md` §10 is released as one version: M1 as `0.1.
 
 ### Fixed
 
+- `generic-rest`: an executions query ending in a semicolon, or in a `--` comment, broke the commit signal derived from it: the semicolon was refused, and the comment swallowed the condition on the intent. Both are accepted now, as the oracle accepts them (ADR-0027).
 - `pck list`, `controls`, `run` and `report` answer `--help` and `--version`; before, only `pck` itself did.
 
 ## [0.3.0] - 2026-12-03

@@ -239,7 +239,13 @@ public final class GenericRestAdapter implements TargetAdapter {
      * so a UUID column and a text column both match.
      */
     static String committedSql(String executions) {
-        return "SELECT 1 FROM (" + executions.strip() + ") pck_e"
+        // The oracle accepts one trailing semicolon and a trailing comment; inside the subquery the first would end
+        // the statement and the second would swallow the closing parenthesis, so drop one and end the other's line.
+        String query = executions.strip();
+        if (query.endsWith(";")) {
+            query = query.substring(0, query.length() - 1);
+        }
+        return "SELECT 1 FROM (" + query + "\n) pck_e"
                 + " WHERE CAST(pck_e.intent_id AS CHAR(36)) = ? AND pck_e.executions > 0";
     }
 
