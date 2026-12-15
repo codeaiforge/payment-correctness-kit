@@ -27,7 +27,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew :pck-runner:installDist --no-daemon
       # A scenario may hold (0) or be refuted (4): which is the study's measurement, not the kit's. A failed control
       # (3), a usage error (1) or anything else fails the job. The seeded defect must be refuted.
